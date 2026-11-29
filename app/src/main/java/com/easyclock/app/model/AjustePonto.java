@@ -3,6 +3,9 @@ package com.easyclock.app.model;
 import com.google.firebase.Timestamp;
 import com.google.firebase.firestore.ServerTimestamp;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class AjustePonto {
 
     private String id;
@@ -12,9 +15,11 @@ public class AjustePonto {
     private String dataReferencia; // YYYY-MM-DD
     private String dataExibicao;   // dd/MM/yyyy
     private String tipoPonto;      // ENTRADA, SAIDA_ALMOCO, RETORNO_ALMOCO, SAIDA
+    private String horarioAnterior;
     private String horarioAjustado; // HH:mm
     private String motivo;
     private String status;         // PENDENTE, APROVADO, RECUSADO
+    private List<AnexoItem> anexos = new ArrayList<>();
 
     @ServerTimestamp
     private Timestamp dataSolicitacao;
@@ -80,6 +85,14 @@ public class AjustePonto {
         this.tipoPonto = tipoPonto;
     }
 
+    public String getHorarioAnterior() {
+        return horarioAnterior;
+    }
+
+    public void setHorarioAnterior(String horarioAnterior) {
+        this.horarioAnterior = horarioAnterior;
+    }
+
     public String getHorarioAjustado() {
         return horarioAjustado;
     }
@@ -102,6 +115,14 @@ public class AjustePonto {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public List<AnexoItem> getAnexos() {
+        return anexos;
+    }
+
+    public void setAnexos(List<AnexoItem> anexos) {
+        this.anexos = anexos != null ? anexos : new ArrayList<>();
     }
 
     public Timestamp getDataSolicitacao() {

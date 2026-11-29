@@ -63,6 +63,46 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "holerites",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "funcionarioId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "anoReferencia",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "mesReferencia",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "holerites",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "empresaId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "funcionarioId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "anoReferencia",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "mesReferencia",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

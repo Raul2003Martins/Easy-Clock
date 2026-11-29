@@ -13,7 +13,7 @@
         android:background="@color/surface"
         android:elevation="4dp"
         app:navigationIcon="@drawable/ic_arrow_back"
-        app:title="Solicitação Ajuste - Funcionário X"
+        app:title="Solicitação Ajuste de Ponto"
         app:layout_constraintTop_toTopOf="parent" />
 
     <!-- Card com Descrição da Solicitação de Ajuste -->
@@ -40,6 +40,7 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvTituloDetalheAjuste"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Descrição da solicitação de ajuste"
@@ -65,7 +66,7 @@
                     android:id="@+id/tvDataAjuste"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="15/10/2025"
+                    android:text="--"
                     android:textSize="14sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginTop="4dp" />
@@ -73,7 +74,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Horário Original vs Horário Solicitado:"
+                    android:text="Tipo e Horário Solicitado:"
                     android:textSize="14sp"
                     android:textStyle="bold"
                     android:textColor="@color/text_primary"
@@ -83,7 +84,7 @@
                     android:id="@+id/tvHorarioAjuste"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Entrada Saída: 08:00 -> 12:00 / Solicitado: Entrada às 07:45"
+                    android:text="--"
                     android:textSize="14sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginTop="4dp" />
@@ -101,10 +102,11 @@
                     android:id="@+id/tvJustificativaAjuste"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Esqueci de registrar o ponto de entrada ao chegar na empresa devido à reunião externa logo no início do expediente."
+                    android:text="--"
                     android:textSize="14sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginTop="4dp" />
+
             </LinearLayout>
         </ScrollView>
     </com.google.android.material.card.MaterialCardView>

@@ -172,7 +172,6 @@ public class AjustePontoActivity extends AppCompatActivity {
                     }
                 }, ano, mes, dia);
 
-        // Bloquear seleção de datas futuras
         datePickerDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
         datePickerDialog.show();
     }
@@ -206,7 +205,6 @@ public class AjustePontoActivity extends AppCompatActivity {
             return;
         }
 
-        // Validação estrita de data real
         try {
             SimpleDateFormat sdfCheck = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
             sdfCheck.setLenient(false);
@@ -254,16 +252,9 @@ public class AjustePontoActivity extends AppCompatActivity {
             return;
         }
 
-        if (motivo.length() > 300) {
-            etMotivoAjustePonto.setError("A justificativa deve ter no máximo 300 caracteres.");
-            etMotivoAjustePonto.requestFocus();
-            return;
-        }
-
         if (btnEnviarAjustePonto != null) btnEnviarAjustePonto.setEnabled(false);
         if (progressBarAjuste != null) progressBarAjuste.setVisibility(View.VISIBLE);
 
-        // Prevenção de duplicidade: verificar se já existe solicitação pendente idêntica
         ajustePontoDAO.verificarExisteSolicitacaoPendente(uidFuncionario, dataReferenciaTecnica, tipoPontoCodigo)
                 .addOnSuccessListener(jaExiste -> {
                     if (jaExiste) {

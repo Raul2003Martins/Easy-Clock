@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -48,7 +49,8 @@
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etNomePerfilRh"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:editable="false" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -66,14 +68,15 @@
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etEmailPerfilRh"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:editable="false" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Três botões principais em linha -->
         <LinearLayout
             android:id="@+id/layoutAcoesPerfilRh"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_width="361dp"
+            android:layout_height="83dp"
             android:layout_marginHorizontal="24dp"
             android:layout_marginTop="28dp"
             android:orientation="horizontal"
@@ -84,7 +87,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnEspelhoPontoRh"
                 android:layout_width="0dp"
-                android:layout_height="87dp"
+                android:layout_height="match_parent"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:text="@string/espelho_de_ponto"
@@ -96,7 +99,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnVisualizarHoleritesRh"
                 android:layout_width="0dp"
-                android:layout_height="87dp"
+                android:layout_height="match_parent"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:text="@string/visualizar_holerites"
@@ -108,7 +111,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnVerTodosColaboradores"
                 android:layout_width="0dp"
-                android:layout_height="87dp"
+                android:layout_height="match_parent"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:text="@string/colaboradores"
@@ -119,33 +122,17 @@
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnBancoHorasRh"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_marginHorizontal="24dp"
-            android:layout_marginTop="12dp"
-            android:text="Gestão de Banco de Horas"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            app:cornerRadius="8dp"
-            app:icon="@drawable/ic_clock"
-            app:iconGravity="textStart"
-            app:layout_constraintTop_toBottomOf="@id/layoutAcoesPerfilRh"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnGerarConviteRh"
             android:layout_width="0dp"
             android:layout_height="56dp"
             android:layout_marginHorizontal="24dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="12dp"
             android:text="@string/gerar_convite"
             android:textSize="12sp"
             app:cornerRadius="8dp"
             app:icon="@drawable/ic_person"
             app:iconGravity="textStart"
-            app:layout_constraintTop_toBottomOf="@id/btnBancoHorasRh"
+            app:layout_constraintTop_toBottomOf="@id/layoutAcoesPerfilRh"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />
 
@@ -165,21 +152,6 @@
             app:layout_constraintEnd_toEndOf="parent" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnConsultarPontosRh"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_marginHorizontal="24dp"
-            android:layout_marginTop="8dp"
-            android:text="Consultar Pontos"
-            android:textSize="12sp"
-            app:cornerRadius="8dp"
-            app:icon="@drawable/ic_clock"
-            app:iconGravity="textStart"
-            app:layout_constraintTop_toBottomOf="@id/btnGerenciarJornadas"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnConfigurarLocalizacaoEmpresa"
             android:layout_width="0dp"
             android:layout_height="56dp"
@@ -190,7 +162,7 @@
             app:cornerRadius="8dp"
             app:icon="@drawable/ic_location"
             app:iconGravity="textStart"
-            app:layout_constraintTop_toBottomOf="@id/btnConsultarPontosRh"
+            app:layout_constraintTop_toBottomOf="@id/btnGerenciarJornadas"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent" />
 

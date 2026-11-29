@@ -19,7 +19,7 @@
             android:background="@color/surface"
             android:elevation="4dp"
             app:navigationIcon="@drawable/ic_arrow_back"
-            app:title="@string/gerar_holerite"
+            app:title="Anexar Holerite (PDF)"
             app:layout_constraintTop_toTopOf="parent" />
 
         <TextView
@@ -28,7 +28,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             android:layout_marginTop="20dp"
-            android:text="Informações para gerar o holerite (Nome, setor, data, etc.)"
+            android:text="Confira o colaborador, selecione o ano e o mês de referência para anexar o arquivo PDF do holerite:"
             android:textSize="15sp"
             android:textColor="@color/text_secondary"
             app:layout_constraintTop_toBottomOf="@id/toolbarHoleriteRh"
@@ -42,7 +42,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             android:layout_marginTop="16dp"
-            android:hint="@string/nome"
+            android:hint="Colaborador Destinatário"
             app:layout_constraintTop_toBottomOf="@id/tvInstrucaoHoleriteRh"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent">
@@ -51,7 +51,10 @@
                 android:id="@+id/etNomeFuncionarioHolerite"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:inputType="textPersonName" />
+                android:editable="false"
+                android:enabled="false"
+                android:focusable="false"
+                android:inputType="text" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -70,6 +73,9 @@
                 android:id="@+id/etSetorHolerite"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:editable="false"
+                android:enabled="false"
+                android:focusable="false"
                 android:inputType="text" />
         </com.google.android.material.textfield.TextInputLayout>
 
@@ -80,16 +86,16 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             android:layout_marginTop="16dp"
-            android:hint="@string/mes_ano"
+            android:hint="Ano de Referência (ex: 2026)"
             app:layout_constraintTop_toBottomOf="@id/tilSetorHolerite"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent">
 
             <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etMesAnoHolerite"
+                android:id="@+id/etAnoHolerite"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:inputType="date" />
+                android:inputType="number" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Card de Anexo PDF -->
@@ -147,7 +153,7 @@
             android:layout_height="56dp"
             android:layout_marginHorizontal="20dp"
             android:layout_marginTop="32dp"
-            android:text="@string/anexar_holerite"
+            android:text="ANEXAR E DISPONIBILIZAR HOLERITE"
             android:textSize="15sp"
             android:textStyle="bold"
             app:cornerRadius="8dp"

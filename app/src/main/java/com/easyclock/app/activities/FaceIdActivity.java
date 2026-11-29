@@ -80,9 +80,11 @@ public class FaceIdActivity extends AppCompatActivity {
         autenticacaoService = new AutenticacaoService();
         funcionarioDAO = new FuncionarioDAO();
 
-        uidFuncionario = getIntent().getStringExtra("uidFuncionario");
-        if (uidFuncionario == null || uidFuncionario.trim().isEmpty()) {
-            uidFuncionario = autenticacaoService.getUidAtual();
+        String uidAtual = autenticacaoService.getUidAtual();
+        if (uidAtual != null && !uidAtual.trim().isEmpty()) {
+            uidFuncionario = uidAtual.trim();
+        } else {
+            uidFuncionario = getIntent().getStringExtra("uidFuncionario");
         }
 
         isModoCadastro = getIntent().getBooleanExtra("modoCadastro", false);
@@ -132,7 +134,7 @@ public class FaceIdActivity extends AppCompatActivity {
                 tvInstrucaoFaceId.setText("RECONHECIMENTO FACIAL: Olhe para a câmera para confirmar sua identidade.");
             }
             if (tvStatusBiometriaDetalhado != null) {
-                tvStatusBiometriaDetalhado.setText("Modo: Reconhecimento Facial Obrigatório (Mínimo: 80,0%)");
+                tvStatusBiometriaDetalhado.setText("Modo: Reconhecimento Facial Obrigatório");
             }
         }
 
@@ -371,17 +373,15 @@ public class FaceIdActivity extends AppCompatActivity {
             biometriaValidadaSucesso = true;
             if (btnBaterPontoFaceId != null) btnBaterPontoFaceId.setEnabled(true);
 
-            String msgStatus = String.format(Locale.getDefault(), "Reconhecimento facial aprovado com sucesso! (Similaridade: %.1f%%)", sim * 100.0f);
+            String msgStatus = "Reconhecimento facial realizado com sucesso!";
             if (tvStatusBiometriaDetalhado != null) tvStatusBiometriaDetalhado.setText(msgStatus);
 
-            Toast.makeText(this, "Reconhecimento facial realizado com sucesso.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, msgStatus, Toast.LENGTH_SHORT).show();
         } else {
             biometriaValidadaSucesso = false;
             if (btnBaterPontoFaceId != null) btnBaterPontoFaceId.setEnabled(false);
 
-            String erroReprovado = String.format(Locale.getDefault(),
-                    "Reconhecimento facial não aprovado. A similaridade com o rosto cadastrado foi de %.1f%%, inferior ao mínimo exigido de %.0f%%.",
-                    sim * 100.0f, ReconhecimentoFacialService.LIMIAR_SIMILARIDADE_MINIMA * 100.0f);
+            String erroReprovado = "Reconhecimento facial não confirmado. Tente novamente.";
 
             if (tvStatusBiometriaDetalhado != null) tvStatusBiometriaDetalhado.setText(erroReprovado);
 

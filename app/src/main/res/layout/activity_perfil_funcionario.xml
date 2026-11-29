@@ -48,7 +48,8 @@
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etNomePerfil"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:editable="false" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
@@ -66,7 +67,8 @@
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etEmailPerfil"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:editable="false" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Botões de ação do Perfil -->

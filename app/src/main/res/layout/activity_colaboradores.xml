@@ -48,7 +48,7 @@
         </com.google.android.material.textfield.TextInputLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Abas Funcionários e Solicitações -->
+    <!-- Abas Funcionários, Solicitações e Setores -->
     <com.google.android.material.tabs.TabLayout
         android:id="@+id/tabLayoutColaboradores"
         android:layout_width="0dp"
@@ -70,9 +70,28 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/solicitacoes" />
+
+        <com.google.android.material.tabs.TabItem
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="SETORES" />
     </com.google.android.material.tabs.TabLayout>
 
-    <!-- Lista de Colaboradores / Solicitações -->
+    <!-- Botão Criar Novo Setor (Exibido apenas na aba SETORES) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCriarNovoSetor"
+        android:layout_width="0dp"
+        android:layout_height="52dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:text="+ Criar novo setor"
+        android:visibility="gone"
+        app:cornerRadius="8dp"
+        app:layout_constraintTop_toBottomOf="@id/tabLayoutColaboradores"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- Lista de Colaboradores / Solicitações / Setores -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvColaboradores"
         android:layout_width="0dp"
@@ -83,7 +102,7 @@
         android:clipToPadding="false"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         tools:listitem="@layout/item_colaborador"
-        app:layout_constraintTop_toBottomOf="@id/tabLayoutColaboradores"
+        app:layout_constraintTop_toBottomOf="@id/btnCriarNovoSetor"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />

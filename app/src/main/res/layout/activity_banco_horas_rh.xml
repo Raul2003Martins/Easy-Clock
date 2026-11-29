@@ -13,7 +13,7 @@
         android:background="@color/surface"
         android:elevation="4dp"
         app:navigationIcon="@drawable/ic_arrow_back"
-        app:title="Gestão de Banco de Horas - RH"
+        app:title="Gestão de Banco de Horas"
         app:layout_constraintTop_toTopOf="parent" />
 
     <ProgressBar
@@ -25,35 +25,16 @@
         android:visibility="gone"
         app:layout_constraintTop_toBottomOf="@id/toolbarBancoHorasRh" />
 
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/tilSeletorFuncionarioRh"
-        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
-        android:hint="Selecione o Colaborador"
-        app:startIconDrawable="@drawable/ic_person"
-        app:layout_constraintTop_toBottomOf="@id/progressBarBancoHorasRh">
-
-        <AutoCompleteTextView
-            android:id="@+id/actvSeletorFuncionarioRh"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:inputType="none"
-            android:focusable="false" />
-    </com.google.android.material.textfield.TextInputLayout>
-
     <!-- Card de Resumo de Saldo -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardResumoBancoRh"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="16dp"
         app:cardCornerRadius="12dp"
         app:cardElevation="3dp"
-        app:layout_constraintTop_toBottomOf="@id/tilSeletorFuncionarioRh">
+        app:layout_constraintTop_toBottomOf="@id/progressBarBancoHorasRh">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -62,8 +43,18 @@
             android:padding="16dp">
 
             <TextView
+                android:id="@+id/tvNomeFuncionarioBancoRh"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:text="Colaborador: --"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:text="Saldo Atual do Colaborador"
                 android:textSize="14sp"
                 android:textColor="@color/text_secondary" />

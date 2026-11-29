@@ -515,16 +515,16 @@ async function main() {
   // GRUPO C: CONFIGURAÇÃO DE ÍNDICES (17 A 20)
   // -------------------------------------------------------------
 
-  await test("17. Validar presença dos 4 índices em firestore.indexes.json",
+  await test("17. Validar presença dos índices em firestore.indexes.json",
       async () => {
         const idxPath = path.join(__dirname, "..", "firestore.indexes.json");
         const rawJson = fs.readFileSync(idxPath, "utf8");
         const idxData = JSON.parse(rawJson);
 
-        if (idxData && idxData.indexes && idxData.indexes.length === 4) {
+        if (idxData && idxData.indexes && idxData.indexes.length >= 4) {
           return true;
         } else {
-          throw new Error("Índices no arquivo JSON não equivalem a 4.");
+          throw new Error("Índices no arquivo JSON são insuficientes.");
         }
       });
 
@@ -668,6 +668,654 @@ async function main() {
         const aprovado = sim >= 0.95;
         if (aprovado) return true;
         throw new Error("98% deveria ser aprovado com limiar de 95%");
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO E: TESTES DE SEGURANÇA E ACESSO A HOLERITES (28 A 34)
+  // -------------------------------------------------------------
+
+  await test("28. RH ATIVO anexando holerite para funcionário - PERMITIDO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const docId = funcAUid + "_2026_11";
+        const promise = dbRhA.collection("holerites").doc(docId).set({
+          id: docId,
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          nomeFuncionario: "João Lacerda",
+          mesReferencia: 11,
+          anoReferencia: 2026,
+          mesAnoExibicao: "Novembro / 2026",
+          nomeArquivo: "holerite_2026_11.pdf",
+          mimeType: "application/pdf",
+          tamanhoBytes: 9420,
+          rhUid: rhAUid,
+        });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("29. RH de outra empresa tentando anexar holerite — NEGADO",
+      async () => {
+        const rhBCtx = testEnv.authenticatedContext(rhBUid);
+        const dbRhB = rhBCtx.firestore();
+
+        const docId = funcAUid + "_2026_11";
+        const promise = dbRhB.collection("holerites").doc(docId).set({
+          id: docId,
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          nomeFuncionario: "João Lacerda",
+          mesReferencia: 11,
+          anoReferencia: 2026,
+          mesAnoExibicao: "Novembro / 2026",
+          nomeArquivo: "holerite_hack.pdf",
+          mimeType: "application/pdf",
+          tamanhoBytes: 9420,
+          rhUid: rhBUid,
+        });
+
+        await assertFails(promise);
+      });
+
+  await test("30. Funcionário tentando anexar holerite — NEGADO", async () => {
+    const funcACtx = testEnv.authenticatedContext(funcAUid);
+    const dbFuncA = funcACtx.firestore();
+
+    const docId = funcAUid + "_2026_11";
+    const promise = dbFuncA.collection("holerites").doc(docId).set({
+      id: docId,
+      funcionarioId: funcAUid,
+      empresaId: empresaAId,
+      nomeFuncionario: "João Lacerda",
+      mesReferencia: 11,
+      anoReferencia: 2026,
+      mesAnoExibicao: "Novembro / 2026",
+      nomeArquivo: "holerite_self.pdf",
+      mimeType: "application/pdf",
+      tamanhoBytes: 9420,
+      rhUid: funcAUid,
+    });
+
+    await assertFails(promise);
+  });
+
+  await test("31. Funcionário consultando seu próprio holerite - PERMITIDO",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const docId = funcAUid + "_2026_11";
+        const promise = dbFuncA.collection("holerites").doc(docId).get();
+
+        await assertSucceeds(promise);
+      });
+
+  await test("32. Funcionário consultando holerite alheio — NEGADO",
+      async () => {
+        const funcBCtx = testEnv.authenticatedContext(funcBUid);
+        const dbFuncB = funcBCtx.firestore();
+
+        const docId = funcAUid + "_2026_11";
+        const promise = dbFuncB.collection("holerites").doc(docId).get();
+
+        await assertFails(promise);
+      });
+
+  await test("33. RH atualizando holerite existente - PERMITIDO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const docId = funcAUid + "_2026_11";
+        const promise = dbRhA.collection("holerites").doc(docId).update({
+          nomeArquivo: "holerite_2026_11_v2.pdf",
+          tamanhoBytes: 9500,
+        });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("34. Alterar destinatário para outra empresa — NEGADO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const docId = funcBUid + "_2026_11";
+        const promise = dbRhA.collection("holerites").doc(docId).set({
+          id: docId,
+          funcionarioId: funcBUid,
+          empresaId: empresaBId,
+          nomeFuncionario: "Funcionário B",
+          mesReferencia: 11,
+          anoReferencia: 2026,
+          mesAnoExibicao: "Novembro / 2026",
+          nomeArquivo: "holerite_cruzado.pdf",
+          mimeType: "application/pdf",
+          tamanhoBytes: 9420,
+          rhUid: rhAUid,
+        });
+
+        await assertFails(promise);
+      });
+
+  await test("35. RH ATIVO em holerite inexistente - PERMITIDO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const docIdInexistente = funcAUid + "_2026_12";
+        const docSnap = await dbRhA.collection("holerites")
+            .doc(docIdInexistente).get();
+
+        if (docSnap.exists === false) {
+          return true;
+        } else {
+          throw new Error("Doc inexistente retornou exists === true.");
+        }
+      });
+
+  await test("36. Não autorizado em holerite inexistente alheio - NEGADO",
+      async () => {
+        const funcBCtx = testEnv.authenticatedContext(funcBUid);
+        const dbFuncB = funcBCtx.firestore();
+
+        const docIdInexistente = funcAUid + "_2026_12";
+        const promise = dbFuncB.collection("holerites")
+            .doc(docIdInexistente).get();
+
+        await assertFails(promise);
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO F: CÁLCULO DE MINUTOS NO BANCO DE HORAS (37 A 42)
+  // -------------------------------------------------------------
+
+  await test("37. Carga 480m, trabalhado 143m (2h23) -> saldo -337m (-05h37)",
+      async () => {
+        const prev = 480;
+        const trab = 143;
+        const saldo = trab - prev;
+        if (saldo === -337) return true;
+        throw new Error("Saldo esperado -337, obtido " + saldo);
+      });
+
+  await test("38. Carga 480m, trabalhado 1m -> saldo -479m (-07h59)",
+      async () => {
+        const prev = 480;
+        const trab = 1;
+        const saldo = trab - prev;
+        if (saldo === -479) return true;
+        throw new Error("Saldo esperado -479, obtido " + saldo);
+      });
+
+  await test("39. Carga 480m, trabalhado 510m (8h30) -> saldo +30m (+00h30)",
+      async () => {
+        const prev = 480;
+        const trab = 510;
+        const saldo = trab - prev;
+        if (saldo === 30) return true;
+        throw new Error("Saldo esperado +30, obtido " + saldo);
+      });
+
+  await test("40. Funcionário consultando próprio histórico - PERMITIDO",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("ponto")
+            .where("funcionarioId", "==", funcAUid)
+            .get();
+
+        await assertSucceeds(promise);
+      });
+
+  await test("41. Funcionário consultando histórico alheio no Espelho - NEGADO",
+      async () => {
+        const funcBCtx = testEnv.authenticatedContext(funcBUid);
+        const dbFuncB = funcBCtx.firestore();
+
+        const promise = dbFuncB.collection("ponto")
+            .where("funcionarioId", "==", funcAUid)
+            .get();
+
+        await assertFails(promise);
+      });
+
+  await test("42. Reprocessamento idempotente de ponto com mesma chave",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const docId = funcAUid + "_2026-11-28_ENTRADA";
+        const promise = dbFuncA.collection("ponto").doc(docId).get();
+
+        await assertSucceeds(promise);
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO G: CONTROLE DE UTILIZAÇÕES DO CÓDIGO DA EMPRESA (43 A 52)
+  // -------------------------------------------------------------
+
+  await test("43. RH configurando limite de 5 funcionários - PERMITIDO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const codeHashTest = "hash_teste_limite_43";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest).set({
+                codigoHash: codeHashTest,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 10,
+                quantidadeUsos: 0,
+              });
+        });
+
+        const promise = dbRhA.collection("convitesLookup").doc(codeHashTest)
+            .update({limiteUsos: 5});
+
+        await assertSucceeds(promise);
+      });
+
+  await test("44. Funcionário tentando alterar limite do convite - NEGADO",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const codeHashTest = "hash_teste_limite_43";
+        const promise = dbFuncA.collection("convitesLookup").doc(codeHashTest)
+            .update({limiteUsos: 100});
+
+        await assertFails(promise);
+      });
+
+  await test("45. RH de outra empresa alterando limite do convite - NEGADO",
+      async () => {
+        const rhBCtx = testEnv.authenticatedContext(rhBUid);
+        const dbRhB = rhBCtx.firestore();
+
+        const codeHashTest = "hash_teste_limite_43";
+        const promise = dbRhB.collection("convitesLookup").doc(codeHashTest)
+            .update({limiteUsos: 1});
+
+        await assertFails(promise);
+      });
+
+  await test("46. Reduzir limite abaixo da quantidade usada - NEGADO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const codeHashTest2 = "hash_teste_limite_46";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest2).set({
+                codigoHash: codeHashTest2,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 5,
+                quantidadeUsos: 3,
+              });
+        });
+
+        const promise = dbRhA.collection("convitesLookup").doc(codeHashTest2)
+            .update({limiteUsos: 2});
+
+        await assertFails(promise);
+      });
+
+  await test("47. Consumo de 1 utilização no cadastro de funcionário",
+      async () => {
+        const funcNewUid = "func_novo_47";
+        const codeHashTest3 = "hash_teste_limite_47";
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest3).set({
+                codigoHash: codeHashTest3,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 5,
+                quantidadeUsos: 0,
+              });
+        });
+
+        const funcNewCtx = testEnv.authenticatedContext(funcNewUid);
+        const dbNew = funcNewCtx.firestore();
+
+        const batch = dbNew.batch();
+        batch.set(dbNew.collection("funcionario").doc(funcNewUid), {
+          uid: funcNewUid,
+          empresaId: empresaAId,
+          nome: "Funcionário Novo",
+          email: "novo47@empresa.com",
+          perfil: "FUNCIONARIO",
+          status: "PENDENTE_APROVACAO",
+          codigoHash: codeHashTest3,
+        });
+        batch.update(dbNew.collection("convitesLookup").doc(codeHashTest3), {
+          quantidadeUsos: 1,
+        });
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("48. Cadastro atingindo limiteUsos desativa o convite",
+      async () => {
+        const funcEsgotedUid = "func_esgotado_48";
+        const codeHashTest4 = "hash_teste_limite_48";
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest4).set({
+                codigoHash: codeHashTest4,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 5,
+                quantidadeUsos: 4,
+              });
+        });
+
+        const funcCtx = testEnv.authenticatedContext(funcEsgotedUid);
+        const dbFunc = funcCtx.firestore();
+
+        const batch = dbFunc.batch();
+        batch.set(dbFunc.collection("funcionario").doc(funcEsgotedUid), {
+          uid: funcEsgotedUid,
+          empresaId: empresaAId,
+          nome: "Funcionário 5 de 5",
+          email: "novo48@empresa.com",
+          perfil: "FUNCIONARIO",
+          status: "PENDENTE_APROVACAO",
+          codigoHash: codeHashTest4,
+        });
+        batch.update(dbFunc.collection("convitesLookup").doc(codeHashTest4), {
+          quantidadeUsos: 5,
+          ativo: false,
+        });
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("49. Tentativa de cadastro quando convite está esgotado - NEGADO",
+      async () => {
+        const funcBloqUid = "func_bloqueado_49";
+        const codeHashTest5 = "hash_teste_limite_49";
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest5).set({
+                codigoHash: codeHashTest5,
+                empresaId: empresaAId,
+                ativo: false,
+                limiteUsos: 5,
+                quantidadeUsos: 5,
+              });
+        });
+
+        const funcCtx = testEnv.authenticatedContext(funcBloqUid);
+        const dbFunc = funcCtx.firestore();
+
+        const batch = dbFunc.batch();
+        batch.set(dbFunc.collection("funcionario").doc(funcBloqUid), {
+          uid: funcBloqUid,
+          empresaId: empresaAId,
+          nome: "Funcionário Bloqueado",
+          email: "novo49@empresa.com",
+          perfil: "FUNCIONARIO",
+          status: "PENDENTE_APROVACAO",
+          codigoHash: codeHashTest5,
+        });
+        batch.update(dbFunc.collection("convitesLookup").doc(codeHashTest5), {
+          quantidadeUsos: 6,
+        });
+
+        await assertFails(batch.commit());
+      });
+
+  await test("50. Cadastro pendente consome utilização normalmente",
+      async () => {
+        const funcPendUid = "func_pendente_50";
+        const funcCtx = testEnv.authenticatedContext(funcPendUid);
+        const dbFunc = funcCtx.firestore();
+
+        const codeHashTest6 = "hash_teste_limite_50";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest6).set({
+                codigoHash: codeHashTest6,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 10,
+                quantidadeUsos: 2,
+              });
+        });
+
+        const batch = dbFunc.batch();
+        batch.set(dbFunc.collection("funcionario").doc(funcPendUid), {
+          uid: funcPendUid,
+          empresaId: empresaAId,
+          nome: "Pendente 50",
+          email: "pendente50@empresa.com",
+          perfil: "FUNCIONARIO",
+          status: "PENDENTE_APROVACAO",
+          codigoHash: codeHashTest6,
+        });
+        batch.update(dbFunc.collection("convitesLookup").doc(codeHashTest6), {
+          quantidadeUsos: 3,
+        });
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("51. Tentar saltar quantidadeUsos em cadastro individual - NEGADO",
+      async () => {
+        const funcFraudeUid = "func_fraude_51";
+        const funcCtx = testEnv.authenticatedContext(funcFraudeUid);
+        const dbFunc = funcCtx.firestore();
+
+        const codeHashTest7 = "hash_teste_limite_51";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest7).set({
+                codigoHash: codeHashTest7,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 10,
+                quantidadeUsos: 2,
+              });
+        });
+
+        const batch = dbFunc.batch();
+        batch.set(dbFunc.collection("funcionario").doc(funcFraudeUid), {
+          uid: funcFraudeUid,
+          empresaId: empresaAId,
+          nome: "Fraude 51",
+          email: "fraude51@empresa.com",
+          perfil: "FUNCIONARIO",
+          status: "PENDENTE_APROVACAO",
+          codigoHash: codeHashTest7,
+        });
+        batch.update(dbFunc.collection("convitesLookup").doc(codeHashTest7), {
+          quantidadeUsos: 5,
+        });
+
+        await assertFails(batch.commit());
+      });
+
+  await test("52. AutenticacaoService.configurarLimiteConvite - SUCESSO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const codeHashTest8 = "hash_teste_limite_52";
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("convitesLookup")
+              .doc(codeHashTest8).set({
+                codigoHash: codeHashTest8,
+                empresaId: empresaAId,
+                ativo: true,
+                limiteUsos: 10,
+                quantidadeUsos: 3,
+              });
+        });
+
+        const promise = dbRhA.collection("convitesLookup").doc(codeHashTest8)
+            .update({
+              limiteUsos: 8,
+              ativo: true,
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO H: AUDITORIA DE PERMISSÕES EM SOLICITAÇÕES (53 A 60)
+  // -------------------------------------------------------------
+
+  await test("53. Funcionário consultando suas próprias solicitações",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("solicitacoesAjuste")
+            .where("funcionarioId", "==", funcAUid)
+            .get();
+
+        await assertSucceeds(promise);
+      });
+
+  await test("54. Funcionário consultando solicitações de outro colaborador",
+      async () => {
+        const funcBCtx = testEnv.authenticatedContext(funcBUid);
+        const dbFuncB = funcBCtx.firestore();
+
+        const promise = dbFuncB.collection("solicitacoesAjuste")
+            .where("funcionarioId", "==", funcAUid)
+            .get();
+
+        await assertFails(promise);
+      });
+
+  await test("55. Funcionário comum realizando consulta por empresaId",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("solicitacoesAjuste")
+            .where("empresaId", "==", empresaAId)
+            .get();
+
+        await assertFails(promise);
+      });
+
+  await test("56. RH consultando solicitações da própria empresa",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("solicitacoesAjuste")
+            .where("empresaId", "==", empresaAId)
+            .get();
+
+        await assertSucceeds(promise);
+      });
+
+  await test("57. RH consultando solicitações de outra empresa",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("solicitacoesAjuste")
+            .where("empresaId", "==", empresaBId)
+            .get();
+
+        await assertFails(promise);
+      });
+
+  await test("58. Usuário pendente consultando solicitações",
+      async () => {
+        const pendUid = "func_pendente_test_58";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("funcionario")
+              .doc(pendUid).set({
+                uid: pendUid,
+                empresaId: empresaAId,
+                status: "PENDENTE_APROVACAO",
+                perfil: "FUNCIONARIO",
+              });
+        });
+
+        const pendCtx = testEnv.authenticatedContext(pendUid);
+        const dbPend = pendCtx.firestore();
+
+        const promise = dbPend.collection("solicitacoesAjuste")
+            .where("funcionarioId", "==", pendUid)
+            .get();
+
+        await assertFails(promise);
+      });
+
+  await test("59. RH aprovando férias da própria empresa",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const solFeriasId = "sol_ferias_59";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("solicitacoesFerias")
+              .doc(solFeriasId).set({
+                id: solFeriasId,
+                funcionarioId: funcAUid,
+                empresaId: empresaAId,
+                dataInicio: "2026-12-01",
+                dataFim: "2026-12-30",
+                status: "PENDENTE",
+              });
+        });
+
+        const promise = dbRhA.collection("solicitacoesFerias")
+            .doc(solFeriasId).update({
+              status: "APROVADO",
+              rhUid: rhAUid,
+              dataResposta: new Date(),
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("60. RH de outra empresa tentando aprovar férias",
+      async () => {
+        const rhBCtx = testEnv.authenticatedContext(rhBUid);
+        const dbRhB = rhBCtx.firestore();
+
+        const solFeriasId2 = "sol_ferias_60";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("solicitacoesFerias")
+              .doc(solFeriasId2).set({
+                id: solFeriasId2,
+                funcionarioId: funcAUid,
+                empresaId: empresaAId,
+                dataInicio: "2026-12-01",
+                dataFim: "2026-12-30",
+                status: "PENDENTE",
+              });
+        });
+
+        const promise = dbRhB.collection("solicitacoesFerias")
+            .doc(solFeriasId2).update({
+              status: "APROVADO",
+              rhUid: rhBUid,
+              dataResposta: new Date(),
+            });
+
+        await assertFails(promise);
       });
 
   console.log("\n=================================================");

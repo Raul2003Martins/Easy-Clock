@@ -4,8 +4,6 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.util.Log;
 import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.AutoCompleteTextView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -28,13 +26,13 @@ import com.easyclock.app.service.BancoHorasService;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class BancoHorasRhActivity extends AppCompatActivity {
 
     private ProgressBar progressBarBancoHorasRh;
-    private AutoCompleteTextView actvSeletorFuncionarioRh;
+    private TextView tvNomeFuncionarioBancoRh;
     private TextView tvSaldoAtualRh;
     private MaterialButton btnAjustarSaldoRh;
     private RecyclerView rvHistoricoBancoRh;
@@ -46,8 +44,8 @@ public class BancoHorasRhActivity extends AppCompatActivity {
 
     private String rhUid;
     private String empresaIdRh;
+    private String targetFuncionarioUid;
 
-    private List<Funcionario> listaFuncionarios = new ArrayList<>();
     private Funcionario funcionarioSelecionado;
 
     @Override
@@ -60,6 +58,16 @@ public class BancoHorasRhActivity extends AppCompatActivity {
         bancoHorasDAO = new BancoHorasDAO();
         historicoBancoHorasDAO = new HistoricoBancoHorasDAO();
 
+        if (getIntent() != null && getIntent().hasExtra("funcionarioUid")) {
+            targetFuncionarioUid = getIntent().getStringExtra("funcionarioUid");
+        }
+
+        if (targetFuncionarioUid == null || targetFuncionarioUid.trim().isEmpty()) {
+            Toast.makeText(this, "Funcionário não especificado para a gestão do banco de horas.", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
         inicializarComponentes();
         carregarEValidarRh();
     }
@@ -71,7 +79,7 @@ public class BancoHorasRhActivity extends AppCompatActivity {
         }
 
         progressBarBancoHorasRh = findViewById(R.id.progressBarBancoHorasRh);
-        actvSeletorFuncionarioRh = findViewById(R.id.actvSeletorFuncionarioRh);
+        tvNomeFuncionarioBancoRh = findViewById(R.id.tvNomeFuncionarioBancoRh);
         tvSaldoAtualRh = findViewById(R.id.tvSaldoAtualRh);
         btnAjustarSaldoRh = findViewById(R.id.btnAjustarSaldoRh);
         rvHistoricoBancoRh = findViewById(R.id.rvHistoricoBancoRh);
@@ -96,15 +104,15 @@ public class BancoHorasRhActivity extends AppCompatActivity {
         if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
 
         funcionarioDAO.buscarPorUid(rhUid)
-                .addOnSuccessListener(func -> {
-                    if (func == null || !"RH".equalsIgnoreCase(func.getPerfil()) || !"ATIVO".equalsIgnoreCase(func.getStatus())) {
+                .addOnSuccessListener(funcRh -> {
+                    if (funcRh == null || !"RH".equalsIgnoreCase(funcRh.getPerfil()) || !"ATIVO".equalsIgnoreCase(funcRh.getStatus())) {
                         Toast.makeText(this, "Acesso negado. Apenas RH ativo pode gerenciar banco de horas.", Toast.LENGTH_SHORT).show();
                         finish();
                         return;
                     }
 
-                    empresaIdRh = func.getEmpresaId();
-                    carregarListaFuncionarios();
+                    empresaIdRh = funcRh.getEmpresaId();
+                    carregarFuncionarioAlvo();
                 })
                 .addOnFailureListener(e -> {
                     if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
@@ -113,47 +121,34 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                 });
     }
 
-    private void carregarListaFuncionarios() {
-        funcionarioDAO.listarPorEmpresa(empresaIdRh)
-                .addOnSuccessListener(lista -> {
-                    if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
-
-                    listaFuncionarios.clear();
-                    if (lista != null) {
-                        for (Funcionario f : lista) {
-                            if (f != null && "ATIVO".equalsIgnoreCase(f.getStatus())) {
-                                listaFuncionarios.add(f);
-                            }
-                        }
-                    }
-
-                    if (listaFuncionarios.isEmpty()) {
-                        Toast.makeText(this, "Nenhum funcionário ativo encontrado nesta empresa.", Toast.LENGTH_LONG).show();
+    private void carregarFuncionarioAlvo() {
+        funcionarioDAO.buscarPorUid(targetFuncionarioUid)
+                .addOnSuccessListener(f -> {
+                    if (f == null || !"ATIVO".equalsIgnoreCase(f.getStatus()) || !empresaIdRh.equalsIgnoreCase(f.getEmpresaId())) {
+                        if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
+                        Toast.makeText(this, "Funcionário não encontrado ou não pertence a esta empresa.", Toast.LENGTH_LONG).show();
+                        finish();
                         return;
                     }
 
-                    List<String> nomes = new ArrayList<>();
-                    for (Funcionario f : listaFuncionarios) {
-                        nomes.add(f.getNome() != null ? f.getNome() : f.getUid());
+                    funcionarioSelecionado = f;
+
+                    if (tvNomeFuncionarioBancoRh != null) {
+                        tvNomeFuncionarioBancoRh.setText("Colaborador: " + (f.getNome() != null ? f.getNome() : f.getUid()));
                     }
 
-                    ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, nomes);
-                    if (actvSeletorFuncionarioRh != null) {
-                        actvSeletorFuncionarioRh.setAdapter(adapter);
-                        actvSeletorFuncionarioRh.setOnItemClickListener((parent, view, position, id) -> {
-                            funcionarioSelecionado = listaFuncionarios.get(position);
-                            carregarDadosBancoDoFuncionario();
-                        });
-
-                        // Seleciona o primeiro por padrão
-                        actvSeletorFuncionarioRh.setText(nomes.get(0), false);
-                        funcionarioSelecionado = listaFuncionarios.get(0);
-                        carregarDadosBancoDoFuncionario();
+                    if (rhUid != null && rhUid.equalsIgnoreCase(targetFuncionarioUid)) {
+                        if (btnAjustarSaldoRh != null) btnAjustarSaldoRh.setEnabled(false);
+                    } else {
+                        if (btnAjustarSaldoRh != null) btnAjustarSaldoRh.setEnabled(true);
                     }
+
+                    carregarDadosBancoDoFuncionario();
                 })
                 .addOnFailureListener(e -> {
                     if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
-                    Toast.makeText(this, "Erro ao carregar lista de colaboradores.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Erro ao carregar colaborador.", Toast.LENGTH_SHORT).show();
+                    finish();
                 });
     }
 
@@ -161,19 +156,26 @@ public class BancoHorasRhActivity extends AppCompatActivity {
         if (funcionarioSelecionado == null) return;
 
         String fUid = funcionarioSelecionado.getUid();
+        if (tvSaldoAtualRh != null) tvSaldoAtualRh.setText("--:--");
+        if (rvHistoricoBancoRh != null) rvHistoricoBancoRh.setAdapter(null);
         if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
 
         bancoHorasDAO.buscarPorFuncionario(fUid)
                 .addOnSuccessListener(bh -> {
-                    if (bh != null && tvSaldoAtualRh != null) {
-                        long saldo = bh.getSaldoTotalMinutos();
-                        tvSaldoAtualRh.setText(BancoHorasService.formatarMinutosParaHoraString(saldo));
-                        if (saldo > 0) {
-                            tvSaldoAtualRh.setTextColor(getResources().getColor(R.color.primary));
-                        } else if (saldo < 0) {
-                            tvSaldoAtualRh.setTextColor(getResources().getColor(R.color.button_danger));
-                        } else {
+                    if (tvSaldoAtualRh != null) {
+                        if (bh == null) {
+                            tvSaldoAtualRh.setText("00:00");
                             tvSaldoAtualRh.setTextColor(getResources().getColor(R.color.text_secondary));
+                        } else {
+                            long saldo = bh.getSaldoTotalMinutos();
+                            tvSaldoAtualRh.setText(BancoHorasService.formatarMinutosParaHoraString(saldo));
+                            if (saldo > 0) {
+                                tvSaldoAtualRh.setTextColor(getResources().getColor(R.color.primary));
+                            } else if (saldo < 0) {
+                                tvSaldoAtualRh.setTextColor(getResources().getColor(R.color.button_danger));
+                            } else {
+                                tvSaldoAtualRh.setTextColor(getResources().getColor(R.color.text_secondary));
+                            }
                         }
                     }
 
@@ -203,9 +205,42 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                 });
     }
 
+    public static long converterAjusteStringParaMinutos(String input) throws IllegalArgumentException {
+        if (input == null || input.trim().isEmpty()) {
+            throw new IllegalArgumentException("Informe a quantidade de horas e minutos do ajuste.");
+        }
+        String str = input.trim();
+        Pattern p = Pattern.compile("^([+-])([0-9]{2,3})h([0-5][0-9])$");
+        Matcher m = p.matcher(str);
+
+        if (!m.matches() || m.group(1) == null || m.group(2) == null || m.group(3) == null) {
+            throw new IllegalArgumentException("Formato inválido. Use o padrão obrigatório +HHhMM ou -HHhMM (ex: +08h00 ou -02h30).");
+        }
+
+        String sinalStr = m.group(1);
+        int horas = Integer.parseInt(m.group(2));
+        int minutos = Integer.parseInt(m.group(3));
+
+        long totalMins = (horas * 60L) + minutos;
+        if ("-".equals(sinalStr)) {
+            totalMins = -totalMins;
+        }
+
+        if (totalMins == 0) {
+            throw new IllegalArgumentException("O ajuste deve ser diferente de zero (+00h00).");
+        }
+
+        return totalMins;
+    }
+
     private void exibirDialogoAjusteManual() {
         if (funcionarioSelecionado == null) {
-            Toast.makeText(this, "Selecione um colaborador.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Nenhum colaborador selecionado.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (rhUid != null && rhUid.equalsIgnoreCase(funcionarioSelecionado.getUid())) {
+            Toast.makeText(this, "O RH não tem permissão para alterar seu próprio banco de horas.", Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -213,10 +248,10 @@ public class BancoHorasRhActivity extends AppCompatActivity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(48, 32, 48, 16);
 
-        EditText etMinutosAjuste = new EditText(this);
-        etMinutosAjuste.setHint("Minutos de ajuste (ex: +30 ou -45)");
-        etMinutosAjuste.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        layout.addView(etMinutosAjuste);
+        EditText etAjusteFormatado = new EditText(this);
+        etAjusteFormatado.setHint("Ajuste (+08h00 ou -02h30)");
+        etAjusteFormatado.setInputType(InputType.TYPE_CLASS_TEXT);
+        layout.addView(etAjusteFormatado);
 
         EditText etJustificativa = new EditText(this);
         etJustificativa.setHint("Justificativa obrigatória do RH");
@@ -225,14 +260,17 @@ public class BancoHorasRhActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
                 .setTitle("Ajustar Saldo de " + funcionarioSelecionado.getNome())
-                .setMessage("Informe a quantidade de minutos a adicionar (+) ou descontar (-) e o motivo:")
+                .setMessage("Informe o ajuste no formato +HHhMM ou -HHhMM (ex: +08h00 ou -02h30) e o motivo:")
                 .setView(layout)
                 .setPositiveButton("CONFIRMAR AJUSTE", (dialog, which) -> {
-                    String minStr = etMinutosAjuste.getText().toString().trim();
+                    String ajusteStr = etAjusteFormatado.getText().toString().trim();
                     String motivo = etJustificativa.getText().toString().trim();
 
-                    if (minStr.isEmpty()) {
-                        Toast.makeText(this, "Informe a quantidade de minutos.", Toast.LENGTH_SHORT).show();
+                    long mins = 0;
+                    try {
+                        mins = converterAjusteStringParaMinutos(ajusteStr);
+                    } catch (IllegalArgumentException e) {
+                        Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
                         return;
                     }
 
@@ -241,27 +279,18 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                         return;
                     }
 
-                    long mins = 0;
-                    try {
-                        mins = Long.parseLong(minStr);
-                    } catch (Exception e) {
-                        Toast.makeText(this, "Minutos inválidos.", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    if (mins == 0) {
-                        Toast.makeText(this, "Informe um valor diferente de zero.", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
+                    if (btnAjustarSaldoRh != null) btnAjustarSaldoRh.setEnabled(false);
                     if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
 
-                    historicoBancoHorasDAO.registrarAjusteManualRh(funcionarioSelecionado.getUid(), empresaIdRh, rhUid, mins, motivo)
+                    final long finalMins = mins;
+                    historicoBancoHorasDAO.registrarAjusteManualRh(funcionarioSelecionado.getUid(), empresaIdRh, rhUid, finalMins, motivo)
                             .addOnSuccessListener(unused -> {
+                                if (btnAjustarSaldoRh != null) btnAjustarSaldoRh.setEnabled(true);
                                 Toast.makeText(this, "Ajuste de banco de horas registrado com sucesso!", Toast.LENGTH_SHORT).show();
                                 carregarDadosBancoDoFuncionario();
                             })
                             .addOnFailureListener(e -> {
+                                if (btnAjustarSaldoRh != null) btnAjustarSaldoRh.setEnabled(true);
                                 if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
                                 Toast.makeText(this, "Falha ao registrar ajuste: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
                             });

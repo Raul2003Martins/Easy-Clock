@@ -61,18 +61,26 @@
             android:id="@+id/btnAnexarComprovante"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
+            android:layout_height="52dp"
             android:layout_marginTop="16dp"
             android:text="Anexar Atestado / Foto / PDF"
             app:cornerRadius="8dp"
             app:icon="@drawable/ic_attach"
             app:iconGravity="textStart" />
 
+        <!-- RecyclerView de Anexos do Dialog -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvAnexosJustificativaDialog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginTop="24dp">
+            android:layout_marginTop="20dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnCancelarJustificativa"

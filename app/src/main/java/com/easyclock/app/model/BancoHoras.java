@@ -7,6 +7,8 @@ public class BancoHoras {
 
     private String funcionarioId;
     private String empresaId;
+    private String expedienteId;
+    private String dataReferencia;
     private long saldoTotalMinutos;
     private long totalPositivasMinutos;
     private long totalNegativasMinutos;
@@ -30,6 +32,22 @@ public class BancoHoras {
 
     public void setEmpresaId(String empresaId) {
         this.empresaId = empresaId;
+    }
+
+    public String getExpedienteId() {
+        return expedienteId;
+    }
+
+    public void setExpedienteId(String expedienteId) {
+        this.expedienteId = expedienteId;
+    }
+
+    public String getDataReferencia() {
+        return dataReferencia;
+    }
+
+    public void setDataReferencia(String dataReferencia) {
+        this.dataReferencia = dataReferencia;
     }
 
     public long getSaldoTotalMinutos() {

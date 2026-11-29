@@ -61,7 +61,18 @@
                 android:layout_marginTop="4dp" />
         </LinearLayout>
 
+        <ImageButton
+            android:id="@+id/btnEditarColaboradorCard"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_edit"
+            android:contentDescription="Editar setor e perfil"
+            app:tint="@color/primary" />
+
         <ImageView
+            android:id="@+id/ivIconRelogioColaborador"
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_clock"

@@ -13,10 +13,10 @@
         android:background="@color/surface"
         android:elevation="4dp"
         app:navigationIcon="@drawable/ic_arrow_back"
-        app:title="Solicitação Folga - Funcionário X"
+        app:title="Solicitação de Férias"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Card com Descrição da Solicitação de Folga / Férias -->
+    <!-- Card com Descrição da Solicitação de Férias -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardDescricaoFolga"
         android:layout_width="0dp"
@@ -40,9 +40,10 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvTituloDetalheFerias"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Descrição da solicitação de folga/férias"
+                    android:text="Solicitação de Férias"
                     android:textSize="18sp"
                     android:textStyle="bold"
                     android:textColor="@color/primary" />
@@ -65,25 +66,7 @@
                     android:id="@+id/tvPeriodoSolicitado"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="10/11/2025 até 20/11/2025 (10 dias)"
-                    android:textSize="14sp"
-                    android:textColor="@color/text_secondary"
-                    android:layout_marginTop="4dp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Tipo:"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_primary"
-                    android:layout_marginTop="16dp" />
-
-                <TextView
-                    android:id="@+id/tvTipoSolicitacao"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Férias Regulamentares"
+                    android:text="--"
                     android:textSize="14sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginTop="4dp" />
@@ -101,10 +84,11 @@
                     android:id="@+id/tvObservacoesFolga"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Gostaria de agendar minhas férias para o período citado conforme alinhado verbalmente."
+                    android:text="--"
                     android:textSize="14sp"
                     android:textColor="@color/text_secondary"
                     android:layout_marginTop="4dp" />
+
             </LinearLayout>
         </ScrollView>
     </com.google.android.material.card.MaterialCardView>
@@ -128,7 +112,7 @@
             android:layout_height="56dp"
             android:layout_weight="1"
             android:layout_marginEnd="6dp"
-            android:text="@string/conceder_folga"
+            android:text="APROVAR FÉRIAS"
             android:textSize="13sp"
             android:textStyle="bold"
             app:cornerRadius="8dp"
@@ -142,7 +126,7 @@
             android:layout_height="56dp"
             android:layout_weight="1"
             android:layout_marginStart="6dp"
-            android:text="@string/nao_conceder_folga"
+            android:text="RECUSAR FÉRIAS"
             android:textSize="13sp"
             android:textColor="@color/button_danger"
             app:strokeColor="@color/button_danger"

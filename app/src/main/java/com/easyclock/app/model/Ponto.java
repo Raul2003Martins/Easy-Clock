@@ -1,7 +1,6 @@
 package com.easyclock.app.model;
 
 import com.google.firebase.Timestamp;
-import com.google.firebase.firestore.Exclude;
 import com.google.firebase.firestore.ServerTimestamp;
 
 import java.util.HashMap;
@@ -24,6 +23,12 @@ public class Ponto {
     private Double longitude;
     private String metodoAutenticacao;
     private LocalizacaoRegistro localizacaoRegistro;
+    private String horarioAjustado;
+    private Boolean ajustadoPorRh;
+    private String rhUid;
+    private String motivoAjuste;
+    @ServerTimestamp
+    private Timestamp atualizadoEm;
 
     public Ponto() {
         this.status = "VALIDO";
@@ -61,7 +66,6 @@ public class Ponto {
         this.metodoAutenticacao = metodoAutenticacao != null ? metodoAutenticacao : "MANUAL_SPARK";
     }
 
-    @Exclude
     public String getId() {
         return id;
     }
@@ -172,5 +176,45 @@ public class Ponto {
 
     public void setLocalizacaoRegistro(LocalizacaoRegistro localizacaoRegistro) {
         this.localizacaoRegistro = localizacaoRegistro;
+    }
+
+    public String getHorarioAjustado() {
+        return horarioAjustado;
+    }
+
+    public void setHorarioAjustado(String horarioAjustado) {
+        this.horarioAjustado = horarioAjustado;
+    }
+
+    public Boolean getAjustadoPorRh() {
+        return ajustadoPorRh;
+    }
+
+    public void setAjustadoPorRh(Boolean ajustadoPorRh) {
+        this.ajustadoPorRh = ajustadoPorRh;
+    }
+
+    public String getRhUid() {
+        return rhUid;
+    }
+
+    public void setRhUid(String rhUid) {
+        this.rhUid = rhUid;
+    }
+
+    public String getMotivoAjuste() {
+        return motivoAjuste;
+    }
+
+    public void setMotivoAjuste(String motivoAjuste) {
+        this.motivoAjuste = motivoAjuste;
+    }
+
+    public Timestamp getAtualizadoEm() {
+        return atualizadoEm;
+    }
+
+    public void setAtualizadoEm(Timestamp atualizadoEm) {
+        this.atualizadoEm = atualizadoEm;
     }
 }

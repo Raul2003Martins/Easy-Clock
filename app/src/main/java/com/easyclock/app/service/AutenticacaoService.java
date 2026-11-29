@@ -1,6 +1,5 @@
 package com.easyclock.app.service;
 
-import com.easyclock.app.EasyClockApplication;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.auth.AuthResult;
@@ -9,7 +8,6 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.WriteBatch;
-import com.google.firebase.functions.FirebaseFunctions;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,12 +18,10 @@ import java.util.UUID;
 public class AutenticacaoService {
 
     private final FirebaseAuth auth;
-    private final FirebaseFunctions functions;
     private final FirebaseFirestore db;
 
     public AutenticacaoService() {
         auth = FirebaseAuth.getInstance();
-        functions = FirebaseFunctions.getInstance("southamerica-east1");
         db = FirebaseFirestore.getInstance();
     }
 
@@ -67,28 +63,7 @@ public class AutenticacaoService {
             return erro("As senhas informadas não coincidem.");
         }
 
-        if (EasyClockApplication.USE_FIREBASE_EMULATORS) {
-            Map<String, Object> dados = new HashMap<>();
-            dados.put("nomeEmpresa", nomeEmpresa.trim());
-            dados.put("cnpj", cnpj.trim());
-            dados.put("endereco", endereco.trim());
-            dados.put("nomeResponsavel", nomeResponsavel.trim());
-            dados.put("emailResponsavel", emailResponsavel.trim());
-            dados.put("senha", senha);
-            dados.put("confirmarSenha", confirmarSenha);
-
-            return functions
-                    .getHttpsCallable("cadastrarEmpresa")
-                    .call(dados)
-                    .continueWith(task -> {
-                        if (!task.isSuccessful() || task.getResult() == null) {
-                            throw task.getException() != null ? task.getException() : new Exception("Erro ao cadastrar empresa.");
-                        }
-                        return (Map<String, Object>) task.getResult().getData();
-                    });
-        } else {
-            return cadastrarEmpresaSpark(nomeEmpresa, cnpj, endereco, nomeResponsavel, emailResponsavel, senha);
-        }
+        return cadastrarEmpresaSpark(nomeEmpresa, cnpj, endereco, nomeResponsavel, emailResponsavel, senha);
     }
 
     private Task<Map<String, Object>> cadastrarEmpresaSpark(
@@ -206,26 +181,7 @@ public class AutenticacaoService {
             return erro("As senhas informadas não coincidem.");
         }
 
-        if (EasyClockApplication.USE_FIREBASE_EMULATORS) {
-            Map<String, Object> dados = new HashMap<>();
-            dados.put("nome", nome.trim());
-            dados.put("email", email.trim());
-            dados.put("codigoConvite", codigoConvite.trim());
-            dados.put("senha", senha);
-            dados.put("confirmarSenha", confirmarSenha);
-
-            return functions
-                    .getHttpsCallable("cadastrarFuncionario")
-                    .call(dados)
-                    .continueWith(task -> {
-                        if (!task.isSuccessful() || task.getResult() == null) {
-                            throw task.getException() != null ? task.getException() : new Exception("Erro ao cadastrar funcionário.");
-                        }
-                        return (Map<String, Object>) task.getResult().getData();
-                    });
-        } else {
-            return cadastrarFuncionarioSpark(nome, email, codigoConvite, senha);
-        }
+        return cadastrarFuncionarioSpark(nome, email, codigoConvite, senha);
     }
 
     private Task<Map<String, Object>> cadastrarFuncionarioSpark(
@@ -317,25 +273,11 @@ public class AutenticacaoService {
     // GERAR CONVITE EMPRESA (RH)
     // --------------------------------------------------
 
-    @SuppressWarnings("unchecked")
     public Task<Map<String, Object>> gerarConviteEmpresa() {
         if (!estaAutenticado()) {
             return erro("Usuário não autenticado.");
         }
-
-        if (EasyClockApplication.USE_FIREBASE_EMULATORS) {
-            return functions
-                    .getHttpsCallable("gerarConviteEmpresa")
-                    .call()
-                    .continueWith(task -> {
-                        if (!task.isSuccessful() || task.getResult() == null) {
-                            throw task.getException() != null ? task.getException() : new Exception("Erro ao gerar convite.");
-                        }
-                        return (Map<String, Object>) task.getResult().getData();
-                    });
-        } else {
-            return gerarConviteEmpresaSpark();
-        }
+        return gerarConviteEmpresaSpark();
     }
 
     private Task<Map<String, Object>> gerarConviteEmpresaSpark() {
@@ -385,6 +327,40 @@ public class AutenticacaoService {
                 });
     }
 
+    public Task<Void> configurarLimiteConvite(String codigoConvite, long novoLimite) {
+        if (codigoConvite == null || codigoConvite.trim().isEmpty() || novoLimite < 1) {
+            return Tasks.forException(new IllegalArgumentException("Código de convite ou limite inválido."));
+        }
+
+        String codigoHash = gerarSha256(codigoConvite.trim());
+
+        return db.collection("convitesLookup").document(codigoHash).get()
+                .continueWithTask(task -> {
+                    if (!task.isSuccessful() || task.getResult() == null || !task.getResult().exists()) {
+                        throw new Exception("Código de convite não encontrado.");
+                    }
+
+                    Long qtdUsos = task.getResult().getLong("quantidadeUsos");
+                    long usosAtuais = qtdUsos != null ? qtdUsos : 0;
+
+                    if (novoLimite < usosAtuais) {
+                        throw new Exception("O novo limite (" + novoLimite + ") não pode ser inferior aos cadastros já realizados (" + usosAtuais + ").");
+                    }
+
+                    boolean novoAtivo = (novoLimite > usosAtuais);
+
+                    WriteBatch batch = db.batch();
+
+                    Map<String, Object> updateData = new HashMap<>();
+                    updateData.put("limiteUsos", novoLimite);
+                    updateData.put("ativo", novoAtivo);
+
+                    batch.update(db.collection("convitesLookup").document(codigoHash), updateData);
+
+                    return batch.commit();
+                });
+    }
+
     // --------------------------------------------------
     // APROVAR E RECUSAR FUNCIONÁRIO (RH)
     // --------------------------------------------------
@@ -396,17 +372,7 @@ public class AutenticacaoService {
         if (campoVazio(funcionarioUid)) {
             return erro("UID do funcionário inválido.");
         }
-
-        if (EasyClockApplication.USE_FIREBASE_EMULATORS) {
-            Map<String, Object> dados = new HashMap<>();
-            dados.put("funcionarioUid", funcionarioUid.trim());
-            return functions
-                    .getHttpsCallable("aprovarFuncionario")
-                    .call(dados)
-                    .continueWith(task -> null);
-        } else {
-            return aprovarFuncionarioSpark(funcionarioUid.trim());
-        }
+        return aprovarFuncionarioSpark(funcionarioUid.trim());
     }
 
     private Task<Void> aprovarFuncionarioSpark(String funcionarioUid) {
@@ -447,17 +413,7 @@ public class AutenticacaoService {
         if (campoVazio(funcionarioUid)) {
             return erro("UID do funcionário inválido.");
         }
-
-        if (EasyClockApplication.USE_FIREBASE_EMULATORS) {
-            Map<String, Object> dados = new HashMap<>();
-            dados.put("funcionarioUid", funcionarioUid.trim());
-            return functions
-                    .getHttpsCallable("recusarFuncionario")
-                    .call(dados)
-                    .continueWith(task -> null);
-        } else {
-            return recusarFuncionarioSpark(funcionarioUid.trim());
-        }
+        return recusarFuncionarioSpark(funcionarioUid.trim());
     }
 
     private Task<Void> recusarFuncionarioSpark(String funcionarioUid) {
@@ -495,23 +451,10 @@ public class AutenticacaoService {
     // HORÁRIO DO SERVIDOR (SINCRONIZAÇÃO)
     // --------------------------------------------------
 
-    @SuppressWarnings("unchecked")
     public Task<Map<String, Object>> obterHorarioServidor() {
-        if (EasyClockApplication.USE_FIREBASE_EMULATORS) {
-            return functions
-                    .getHttpsCallable("obterHorarioServidor")
-                    .call()
-                    .continueWith(task -> {
-                        if (!task.isSuccessful() || task.getResult() == null) {
-                            throw task.getException() != null ? task.getException() : new Exception("Erro ao obter horário do servidor.");
-                        }
-                        return (Map<String, Object>) task.getResult().getData();
-                    });
-        } else {
-            Map<String, Object> res = new HashMap<>();
-            res.put("timestampServerMs", System.currentTimeMillis());
-            return Tasks.forResult(res);
-        }
+        Map<String, Object> res = new HashMap<>();
+        res.put("timestampServerMs", System.currentTimeMillis());
+        return Tasks.forResult(res);
     }
 
     // --------------------------------------------------
@@ -600,7 +543,7 @@ public class AutenticacaoService {
         );
     }
 
-    private String gerarSha256(String texto) {
+    public static String gerarSha256(String texto) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] bytes = md.digest(texto.getBytes(StandardCharsets.UTF_8));

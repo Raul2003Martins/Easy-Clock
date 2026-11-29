@@ -81,6 +81,10 @@ public class HistoricoBancoHorasDAO {
         String empId = empresaId.trim();
         String motivo = justificativa.trim();
 
+        if (rhUid.trim().equals(uid)) {
+            return Tasks.forException(new IllegalArgumentException("O RH não tem permissão para alterar seu próprio banco de horas."));
+        }
+
         DocumentReference docRefHistorico = db.collection(COLECAO).document();
 
         HistoricoBancoHoras h = new HistoricoBancoHoras();

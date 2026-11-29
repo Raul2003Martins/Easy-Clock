@@ -67,11 +67,16 @@ public class AjustePontoDAO {
             return Tasks.forException(new IllegalArgumentException("funcionarioId inválido."));
         }
 
+        android.util.Log.d("SOLICITACOES_DEBUG", "AjustePontoDAO.listarPorFuncionario - Query: solicitacoesAjuste where funcionarioId==" + funcionarioId.trim());
+
         return db.collection(COLECAO)
                 .whereEqualTo("funcionarioId", funcionarioId.trim())
                 .get()
                 .continueWith(task -> {
-                    if (!task.isSuccessful()) throw task.getException();
+                    if (!task.isSuccessful()) {
+                        android.util.Log.e("SOLICITACOES_DEBUG", "AjustePontoDAO.listarPorFuncionario FALHOU: " + task.getException());
+                        throw task.getException();
+                    }
                     List<AjustePonto> lista = new ArrayList<>();
                     for (QueryDocumentSnapshot doc : task.getResult()) {
                         AjustePonto a = doc.toObject(AjustePonto.class);
@@ -80,6 +85,36 @@ public class AjustePontoDAO {
                             lista.add(a);
                         }
                     }
+                    android.util.Log.d("SOLICITACOES_DEBUG", "AjustePontoDAO.listarPorFuncionario SUCESSO: " + lista.size() + " documentos retornados.");
+                    return lista;
+                });
+    }
+
+    public Task<List<AjustePonto>> listarPorFuncionarioEEmpresa(String funcionarioId, String empresaId) {
+        if (funcionarioId == null || empresaId == null) {
+            return Tasks.forException(new IllegalArgumentException("funcionarioId ou empresaId inválido."));
+        }
+
+        android.util.Log.d("SOLICITACOES_DEBUG", "AjustePontoDAO.listarPorFuncionarioEEmpresa - Query: solicitacoesAjuste where empresaId==" + empresaId.trim() + " AND funcionarioId==" + funcionarioId.trim());
+
+        return db.collection(COLECAO)
+                .whereEqualTo("empresaId", empresaId.trim())
+                .whereEqualTo("funcionarioId", funcionarioId.trim())
+                .get()
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) {
+                        android.util.Log.e("SOLICITACOES_DEBUG", "AjustePontoDAO.listarPorFuncionarioEEmpresa FALHOU: " + task.getException());
+                        throw task.getException();
+                    }
+                    List<AjustePonto> lista = new ArrayList<>();
+                    for (QueryDocumentSnapshot doc : task.getResult()) {
+                        AjustePonto a = doc.toObject(AjustePonto.class);
+                        if (a != null) {
+                            a.setId(doc.getId());
+                            lista.add(a);
+                        }
+                    }
+                    android.util.Log.d("SOLICITACOES_DEBUG", "AjustePontoDAO.listarPorFuncionarioEEmpresa SUCESSO: " + lista.size() + " documentos retornados.");
                     return lista;
                 });
     }

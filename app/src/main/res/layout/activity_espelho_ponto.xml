@@ -87,39 +87,36 @@
             android:id="@+id/btnSolicitarAjuste"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:layout_marginEnd="4dp"
+            android:layout_weight="1"
             android:text="@string/solicitar_ajuste_ponto"
             android:textSize="11sp"
             app:cornerRadius="8dp"
-            app:icon="@drawable/ic_edit"
             app:iconGravity="textTop" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnEnviarJustificativaFalta"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:layout_marginHorizontal="4dp"
+            android:layout_weight="1"
             android:text="@string/enviar_justificativa_falta"
             android:textSize="11sp"
             app:cornerRadius="8dp"
-            app:icon="@drawable/ic_attach"
             app:iconGravity="textTop" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSolicitarFolga"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="64dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:layout_marginStart="4dp"
-            android:text="@string/solicitar_folga_ferias"
+            android:layout_weight="1"
+            android:text="Solicitar Férias"
             android:textSize="11sp"
             app:cornerRadius="8dp"
-            app:icon="@drawable/ic_calendar"
             app:iconGravity="textTop" />
     </LinearLayout>
 

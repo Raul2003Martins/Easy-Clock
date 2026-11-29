@@ -6,6 +6,7 @@ import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.Query;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -113,6 +114,21 @@ public class FuncionarioDAO {
                 });
     }
 
+    public Task<List<Funcionario>> listarAtivosPorEmpresa(String empresaId) {
+        if (empresaId == null || empresaId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("empresaId inválido."));
+        }
+
+        return db.collection(COLECAO)
+                .whereEqualTo("empresaId", empresaId.trim())
+                .whereEqualTo("status", "ATIVO")
+                .get()
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) throw task.getException();
+                    return task.getResult().toObjects(Funcionario.class);
+                });
+    }
+
     // Consulta funcionários pendentes
     // de aprovação pelo RH.
     public Task<List<Funcionario>>
@@ -144,6 +160,48 @@ public class FuncionarioDAO {
                     return task.getResult()
                             .toObjects(Funcionario.class);
                 });
+    }
+
+    public Task<Integer> contarRhsAtivos(String empresaId) {
+        if (empresaId == null || empresaId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("empresaId inválido."));
+        }
+
+        return db.collection(COLECAO)
+                .whereEqualTo("empresaId", empresaId.trim())
+                .whereEqualTo("perfil", "RH")
+                .whereEqualTo("status", "ATIVO")
+                .get()
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) throw task.getException();
+                    return task.getResult().size();
+                });
+    }
+
+    public Task<Void> atualizarSetorEPerfil(String targetUid, String empresaId, String novoSetorId, String novoPerfil, String rhUid, Map<String, Object> auditMap) {
+        if (targetUid == null || empresaId == null || novoPerfil == null || rhUid == null) {
+            return Tasks.forException(new IllegalArgumentException("Dados de atualização inválidos."));
+        }
+
+        com.google.firebase.firestore.WriteBatch batch = db.batch();
+
+        Map<String, Object> updateFunc = new HashMap<>();
+        updateFunc.put("setorId", novoSetorId != null ? novoSetorId.trim() : "");
+        updateFunc.put("perfil", novoPerfil.trim());
+
+        batch.update(db.collection(COLECAO).document(targetUid.trim()), updateFunc);
+
+        if (auditMap != null) {
+            com.google.firebase.firestore.DocumentReference docHist = db.collection("historicoAlteracoes").document();
+            auditMap.put("id", docHist.getId());
+            auditMap.put("funcionarioId", targetUid.trim());
+            auditMap.put("empresaId", empresaId.trim());
+            auditMap.put("rhUid", rhUid.trim());
+            auditMap.put("dataAlteracao", com.google.firebase.firestore.FieldValue.serverTimestamp());
+            batch.set(docHist, auditMap);
+        }
+
+        return batch.commit();
     }
 
     // Atualiza campos específicos.

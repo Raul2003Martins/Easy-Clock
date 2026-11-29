@@ -28,6 +28,9 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.firebase.Timestamp;
 
+import java.util.List;
+import java.util.Locale;
+
 import java.util.Locale;
 
 public class PerfilRhActivity extends AppCompatActivity {
@@ -39,10 +42,8 @@ public class PerfilRhActivity extends AppCompatActivity {
     private MaterialButton btnEspelhoPontoRh;
     private MaterialButton btnVisualizarHoleritesRh;
     private MaterialButton btnVerTodosColaboradores;
-    private MaterialButton btnBancoHorasRh;
     private MaterialButton btnGerarConviteRh;
     private MaterialButton btnGerenciarJornadas;
-    private MaterialButton btnConsultarPontosRh;
     private MaterialButton btnConfigurarLocalizacaoEmpresa;
 
     private AutenticacaoService autenticacaoService;
@@ -76,10 +77,8 @@ public class PerfilRhActivity extends AppCompatActivity {
         btnEspelhoPontoRh = findViewById(R.id.btnEspelhoPontoRh);
         btnVisualizarHoleritesRh = findViewById(R.id.btnVisualizarHoleritesRh);
         btnVerTodosColaboradores = findViewById(R.id.btnVerTodosColaboradores);
-        btnBancoHorasRh = findViewById(R.id.btnBancoHorasRh);
         btnGerarConviteRh = findViewById(R.id.btnGerarConviteRh);
         btnGerenciarJornadas = findViewById(R.id.btnGerenciarJornadas);
-        btnConsultarPontosRh = findViewById(R.id.btnConsultarPontosRh);
         btnConfigurarLocalizacaoEmpresa = findViewById(R.id.btnConfigurarLocalizacaoEmpresa);
 
         MaterialButton btnLogoutRh = findViewById(R.id.btnLogoutRh);
@@ -105,13 +104,6 @@ public class PerfilRhActivity extends AppCompatActivity {
             });
         }
 
-        if (btnBancoHorasRh != null) {
-            btnBancoHorasRh.setOnClickListener(v -> {
-                Intent intent = new Intent(PerfilRhActivity.this, BancoHorasRhActivity.class);
-                startActivity(intent);
-            });
-        }
-
         if (btnEspelhoPontoRh != null) {
             btnEspelhoPontoRh.setOnClickListener(v -> {
                 Intent intent = new Intent(PerfilRhActivity.this, EspelhoPontoActivity.class);
@@ -121,7 +113,7 @@ public class PerfilRhActivity extends AppCompatActivity {
 
         if (btnVisualizarHoleritesRh != null) {
             btnVisualizarHoleritesRh.setOnClickListener(v -> {
-                Intent intent = new Intent(PerfilRhActivity.this, HoleriteRhActivity.class);
+                Intent intent = new Intent(PerfilRhActivity.this, HoleriteActivity.class);
                 startActivity(intent);
             });
         }
@@ -133,13 +125,6 @@ public class PerfilRhActivity extends AppCompatActivity {
         if (btnGerenciarJornadas != null) {
             btnGerenciarJornadas.setOnClickListener(v -> {
                 Intent intent = new Intent(PerfilRhActivity.this, JornadaTrabalhoActivity.class);
-                startActivity(intent);
-            });
-        }
-
-        if (btnConsultarPontosRh != null) {
-            btnConsultarPontosRh.setOnClickListener(v -> {
-                Intent intent = new Intent(PerfilRhActivity.this, ConsultaPontosRhActivity.class);
                 startActivity(intent);
             });
         }
@@ -219,18 +204,54 @@ public class PerfilRhActivity extends AppCompatActivity {
     }
 
     private void exibirDialogoConfirmacaoLocalizacaoEmpresa(Location location, float precisaoMetros) {
-        String msg = String.format(Locale.getDefault(),
-                "Localização obtida com sucesso:\n\n" +
-                        "• Latitude: %.6f\n" +
-                        "• Longitude: %.6f\n" +
-                        "• Precisão estimada: %.1fm\n" +
-                        "• Raio permitido: 100m (Fixo)\n\n" +
-                        "Deseja confirmar o cadastro desta localização para o registro de ponto dos colaboradores?",
-                location.getLatitude(), location.getLongitude(), precisaoMetros);
+        String enderecoFormatado = null;
+        try {
+            android.location.Geocoder geocoder = new android.location.Geocoder(this, new Locale("pt", "BR"));
+            List<android.location.Address> addresses = geocoder.getFromLocation(location.getLatitude(), location.getLongitude(), 1);
+            if (addresses != null && !addresses.isEmpty()) {
+                android.location.Address addr = addresses.get(0);
+                StringBuilder sb = new StringBuilder();
+                if (addr.getThoroughfare() != null) {
+                    sb.append(addr.getThoroughfare());
+                    if (addr.getSubThoroughfare() != null) {
+                        sb.append(", ").append(addr.getSubThoroughfare());
+                    }
+                }
+                if (addr.getSubLocality() != null) {
+                    if (sb.length() > 0) sb.append(" — ");
+                    sb.append(addr.getSubLocality());
+                }
+                if (addr.getLocality() != null) {
+                    if (sb.length() > 0) sb.append(", ");
+                    sb.append(addr.getLocality());
+                }
+                if (addr.getAdminArea() != null) {
+                    sb.append(" — ").append(addr.getAdminArea());
+                }
+                if (sb.length() > 0) {
+                    enderecoFormatado = sb.toString();
+                } else if (addr.getAddressLine(0) != null) {
+                    enderecoFormatado = addr.getAddressLine(0);
+                }
+            }
+        } catch (Exception e) {
+            Log.e("PerfilRhActivity", "Erro na geocodificação reversa do endereço: " + e.getLocalizedMessage());
+        }
+
+        StringBuilder msgBuilder = new StringBuilder();
+        msgBuilder.append("Localização encontrada\n\n");
+        if (enderecoFormatado != null && !enderecoFormatado.trim().isEmpty()) {
+            msgBuilder.append("• Endereço: ").append(enderecoFormatado).append("\n");
+        } else {
+            msgBuilder.append(String.format(Locale.getDefault(), "• Coordenadas: %.6f, %.6f\n", location.getLatitude(), location.getLongitude()));
+        }
+        msgBuilder.append(String.format(Locale.getDefault(), "• Precisão estimada: %.0f metros\n", precisaoMetros));
+        msgBuilder.append("• Raio permitido: 100 metros\n\n");
+        msgBuilder.append("Deseja utilizar esta localização como endereço de referência para o registro de ponto dos colaboradores?");
 
         new AlertDialog.Builder(this)
                 .setTitle("Configurar Localização da Empresa")
-                .setMessage(msg)
+                .setMessage(msgBuilder.toString())
                 .setPositiveButton("SALVAR LOCALIZAÇÃO", (dialog, which) -> salvarLocalizacaoNoFirestore(location))
                 .setNegativeButton("CANCELAR", null)
                 .setNeutralButton("TENTAR NOVAMENTE", (dialog, which) -> capturarESalvarLocalizacaoRh())
@@ -311,18 +332,116 @@ public class PerfilRhActivity extends AppCompatActivity {
     }
 
     private void exibirDialogoConviteGerado(String codigo) {
-        new AlertDialog.Builder(this)
-                .setTitle("Convite gerado com sucesso")
-                .setMessage("Código de convite para o funcionário:\n\n" + codigo + "\n\nCompartilhe este código com o funcionário para realizar o cadastro.")
-                .setPositiveButton("COPIAR CÓDIGO", (dialog, which) -> {
-                    ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    ClipData clip = ClipData.newPlainText("Código de Convite", codigo);
-                    if (clipboard != null) {
-                        clipboard.setPrimaryClip(clip);
-                        Toast.makeText(this, "Código copiado para a área de transferência", Toast.LENGTH_SHORT).show();
+        if (codigo == null || codigo.trim().isEmpty()) return;
+
+        String codigoHash = AutenticacaoService.gerarSha256(codigo.trim());
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("convitesLookup").document(codigoHash).get()
+                .addOnSuccessListener(doc -> {
+                    long limite = 5;
+                    long usos = 0;
+                    boolean ativo = true;
+
+                    if (doc != null && doc.exists()) {
+                        Long lVal = doc.getLong("limiteUsos");
+                        if (lVal != null) limite = lVal;
+                        Long uVal = doc.getLong("quantidadeUsos");
+                        if (uVal != null) usos = uVal;
+                        Boolean aVal = doc.getBoolean("ativo");
+                        if (aVal != null) ativo = aVal;
                     }
+
+                    long restantes = Math.max(0, limite - usos);
+                    String statusStr = ativo && restantes > 0 ? "ATIVO" : "DESATIVADO";
+
+                    String msg = String.format(Locale.getDefault(),
+                            "Código de Convite: %s\n\n" +
+                                    "• Limite: %d funcionários\n" +
+                                    "• Cadastros realizados: %d\n" +
+                                    "• Vagas restantes: %d\n" +
+                                    "• Status: %s\n\n" +
+                                    "O código será desativado automaticamente ao atingir o limite.",
+                            codigo, limite, usos, restantes, statusStr);
+
+                    final long finalLimite = limite;
+                    final long finalUsos = usos;
+
+                    new AlertDialog.Builder(this)
+                            .setTitle("Código de Convite da Empresa")
+                            .setMessage(msg)
+                            .setPositiveButton("COPIAR CÓDIGO", (dialog, which) -> {
+                                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                                ClipData clip = ClipData.newPlainText("Código de Convite", codigo);
+                                if (clipboard != null) {
+                                    clipboard.setPrimaryClip(clip);
+                                    Toast.makeText(this, "Código copiado!", Toast.LENGTH_SHORT).show();
+                                }
+                            })
+                            .setNeutralButton("CONFIGURAR LIMITE", (dialog, which) -> {
+                                abrirPopupConfigurarLimite(codigo, finalLimite, finalUsos);
+                            })
+                            .setNegativeButton("FECHAR", null)
+                            .show();
                 })
-                .setNegativeButton("FECHAR", null)
+                .addOnFailureListener(e -> {
+                    Toast.makeText(this, "Código de Convite: " + codigo, Toast.LENGTH_LONG).show();
+                });
+    }
+
+    private void abrirPopupConfigurarLimite(String codigo, long limiteAtual, long quantidadeUsos) {
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
+        layout.setPadding(48, 32, 48, 16);
+
+        android.widget.EditText etLimite = new android.widget.EditText(this);
+        etLimite.setHint("Quantidade de funcionários (ex: 5)");
+        etLimite.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        etLimite.setText(String.valueOf(limiteAtual));
+        layout.addView(etLimite);
+
+        android.widget.TextView tvNota = new android.widget.TextView(this);
+        tvNota.setText("\nO código será desativado automaticamente ao atingir a quantidade limite de cadastros.");
+        tvNota.setTextSize(13);
+        tvNota.setTextColor(getResources().getColor(R.color.text_secondary));
+        layout.addView(tvNota);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Configurar Código da Empresa")
+                .setView(layout)
+                .setPositiveButton("CONFIRMAR", (dialog, which) -> {
+                    String strVal = etLimite.getText() != null ? etLimite.getText().toString().trim() : "";
+                    if (strVal.isEmpty()) {
+                        Toast.makeText(this, "Informe a quantidade limite de funcionários.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    long novoLimite = 0;
+                    try {
+                        novoLimite = Long.parseLong(strVal);
+                    } catch (Exception e) {
+                        Toast.makeText(this, "Quantidade inválida. Informe um número inteiro positivo.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    if (novoLimite <= 0) {
+                        Toast.makeText(this, "A quantidade de funcionários deve ser maior que zero.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    if (novoLimite < quantidadeUsos) {
+                        Toast.makeText(this, "O limite (" + novoLimite + ") não pode ser inferior aos cadastros já realizados (" + quantidadeUsos + ").", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    autenticacaoService.configurarLimiteConvite(codigo, novoLimite)
+                            .addOnSuccessListener(unused -> {
+                                Toast.makeText(this, "Limite de utilizações configurado com sucesso!", Toast.LENGTH_SHORT).show();
+                                exibirDialogoConviteGerado(codigo);
+                            })
+                            .addOnFailureListener(e -> {
+                                Toast.makeText(this, "Falha ao configurar limite: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                            });
+                })
+                .setNegativeButton("CANCELAR", null)
                 .show();
     }
 }

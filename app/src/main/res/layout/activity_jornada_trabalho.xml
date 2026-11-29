@@ -26,9 +26,9 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnNovaJornada"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:layout_marginEnd="8dp"
+            android:layout_weight="1"
             android:text="Nova Jornada"
             app:cornerRadius="8dp" />
 
@@ -36,9 +36,9 @@
             android:id="@+id/btnVincularFuncionarios"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:text="Vincular Funcionários"
             app:cornerRadius="8dp" />
     </LinearLayout>

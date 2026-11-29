@@ -5,8 +5,11 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,34 +21,48 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.easyclock.app.BuildConfig;
 import com.easyclock.app.R;
 import com.easyclock.app.adapters.FuncionarioAdapter;
+import com.easyclock.app.adapters.SetorAdapter;
 import com.easyclock.app.adapters.SolicitacaoCadastroAdapter;
+import com.easyclock.app.dao.BancoHorasDAO;
 import com.easyclock.app.dao.FuncionarioDAO;
+import com.easyclock.app.dao.SetorDAO;
 import com.easyclock.app.model.Funcionario;
+import com.easyclock.app.model.Setor;
 import com.easyclock.app.service.AutenticacaoService;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.textfield.TextInputEditText;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ColaboradoresActivity extends AppCompatActivity {
 
     private MaterialToolbar toolbarColaboradores;
     private TextInputEditText etSearchColaborador;
     private TabLayout tabLayoutColaboradores;
+    private MaterialButton btnCriarNovoSetor;
     private RecyclerView rvColaboradores;
     private ProgressBar pbLoadingColaboradores;
     private TextView tvEmptyStateColaboradores;
 
     private AutenticacaoService autenticacaoService;
     private FuncionarioDAO funcionarioDAO;
+    private SetorDAO setorDAO;
+    private BancoHorasDAO bancoHorasDAO;
 
     private FuncionarioAdapter funcionarioAdapter;
     private SolicitacaoCadastroAdapter solicitacaoAdapter;
+    private SetorAdapter setorAdapter;
 
     private String empresaIdRh;
-    private int abaAtual = 0; // 0: Funcionários, 1: Solicitações
+    private int abaAtual = 0; // 0: Funcionários, 1: Solicitações, 2: Setores
+
+    private final Map<String, String> mapaSetoresNomes = new HashMap<>();
+    private final Map<String, Long> mapaSaldosMinutos = new HashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +75,8 @@ public class ColaboradoresActivity extends AppCompatActivity {
 
         autenticacaoService = new AutenticacaoService();
         funcionarioDAO = new FuncionarioDAO();
+        setorDAO = new SetorDAO();
+        bancoHorasDAO = new BancoHorasDAO();
 
         inicializarComponentes();
         configurarAdapters();
@@ -69,6 +88,7 @@ public class ColaboradoresActivity extends AppCompatActivity {
         toolbarColaboradores = findViewById(R.id.toolbarColaboradores);
         etSearchColaborador = findViewById(R.id.etSearchColaborador);
         tabLayoutColaboradores = findViewById(R.id.tabLayoutColaboradores);
+        btnCriarNovoSetor = findViewById(R.id.btnCriarNovoSetor);
         rvColaboradores = findViewById(R.id.rvColaboradores);
         pbLoadingColaboradores = findViewById(R.id.pbLoadingColaboradores);
         tvEmptyStateColaboradores = findViewById(R.id.tvEmptyStateColaboradores);
@@ -79,25 +99,28 @@ public class ColaboradoresActivity extends AppCompatActivity {
     }
 
     private void configurarAdapters() {
-        funcionarioAdapter = new FuncionarioAdapter(funcionario -> {
-            if (funcionario == null) return;
+        funcionarioAdapter = new FuncionarioAdapter(
+                funcionario -> {
+                    if (funcionario == null) return;
 
-            String[] opcoes = new String[]{"Ver Espelho de Ponto", "Autorizar Recadastro Facial (v2)"};
-            new AlertDialog.Builder(this)
-                    .setTitle(funcionario.getNome() != null ? funcionario.getNome() : "Opções do Colaborador")
-                    .setItems(opcoes, (dialog, which) -> {
-                        if (which == 0) {
-                            Intent intent = new Intent(ColaboradoresActivity.this, EspelhoPontoFuncionarioActivity.class);
-                            intent.putExtra("funcionarioUid", funcionario.getUid());
-                            intent.putExtra("funcionarioNome", funcionario.getNome());
-                            startActivity(intent);
-                        } else if (which == 1) {
-                            confirmarAutorizacaoRecadastroFacial(funcionario);
-                        }
-                    })
-                    .setNegativeButton("CANCELAR", null)
-                    .show();
-        });
+                    String[] opcoes = new String[]{"Ver Espelho de Ponto", "Autorizar Recadastro Facial"};
+                    new AlertDialog.Builder(this)
+                            .setTitle(funcionario.getNome() != null ? funcionario.getNome() : "Opções do Colaborador")
+                            .setItems(opcoes, (dialog, which) -> {
+                                if (which == 0) {
+                                    Intent intent = new Intent(ColaboradoresActivity.this, EspelhoPontoFuncionarioActivity.class);
+                                    intent.putExtra("funcionarioUid", funcionario.getUid());
+                                    intent.putExtra("funcionarioNome", funcionario.getNome());
+                                    startActivity(intent);
+                                } else if (which == 1) {
+                                    confirmarAutorizacaoRecadastroFacial(funcionario);
+                                }
+                            })
+                            .setNegativeButton("CANCELAR", null)
+                            .show();
+                },
+                funcionario -> abrirDialogoEditarColaborador(funcionario)
+        );
 
         solicitacaoAdapter = new SolicitacaoCadastroAdapter(new SolicitacaoCadastroAdapter.OnSolicitacaoAcaoListener() {
             @Override
@@ -111,6 +134,18 @@ public class ColaboradoresActivity extends AppCompatActivity {
             }
         });
 
+        setorAdapter = new SetorAdapter(new SetorAdapter.OnSetorAcaoListener() {
+            @Override
+            public void onEditarSetor(Setor setor) {
+                abrirDialogoEditarSetor(setor);
+            }
+
+            @Override
+            public void onAlternarStatusSetor(Setor setor) {
+                alternarStatusSetor(setor);
+            }
+        });
+
         if (rvColaboradores != null) {
             rvColaboradores.setAdapter(funcionarioAdapter);
         }
@@ -121,17 +156,27 @@ public class ColaboradoresActivity extends AppCompatActivity {
             toolbarColaboradores.setNavigationOnClickListener(v -> finish());
         }
 
+        if (btnCriarNovoSetor != null) {
+            btnCriarNovoSetor.setOnClickListener(v -> abrirDialogoCriarSetor());
+        }
+
         if (tabLayoutColaboradores != null) {
             tabLayoutColaboradores.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
                 @Override
                 public void onTabSelected(TabLayout.Tab tab) {
                     abaAtual = tab.getPosition();
                     if (abaAtual == 0) {
+                        if (btnCriarNovoSetor != null) btnCriarNovoSetor.setVisibility(View.GONE);
                         if (rvColaboradores != null) rvColaboradores.setAdapter(funcionarioAdapter);
                         carregarFuncionariosAtivos();
-                    } else {
+                    } else if (abaAtual == 1) {
+                        if (btnCriarNovoSetor != null) btnCriarNovoSetor.setVisibility(View.GONE);
                         if (rvColaboradores != null) rvColaboradores.setAdapter(solicitacaoAdapter);
                         carregarSolicitacoesPendentes();
+                    } else {
+                        if (btnCriarNovoSetor != null) btnCriarNovoSetor.setVisibility(View.VISIBLE);
+                        if (rvColaboradores != null) rvColaboradores.setAdapter(setorAdapter);
+                        carregarSetores();
                     }
                 }
 
@@ -153,8 +198,10 @@ public class ColaboradoresActivity extends AppCompatActivity {
                     String termo = s != null ? s.toString() : "";
                     if (abaAtual == 0) {
                         funcionarioAdapter.filtrar(termo);
-                    } else {
+                    } else if (abaAtual == 1) {
                         solicitacaoAdapter.filtrar(termo);
+                    } else {
+                        setorAdapter.filtrar(termo);
                     }
                 }
 
@@ -178,28 +225,50 @@ public class ColaboradoresActivity extends AppCompatActivity {
                 .addOnSuccessListener(rh -> {
                     if (rh == null || !"RH".equalsIgnoreCase(rh.getPerfil()) || !"ATIVO".equalsIgnoreCase(rh.getStatus())) {
                         exibirLoading(false);
-                        if (BuildConfig.DEBUG) {
-                            Log.d("ColaboradoresActivity", "Acesso restrito: usuário não é RH ativo.");
-                        }
                         Toast.makeText(this, "Acesso restrito ao perfil de RH ativo.", Toast.LENGTH_LONG).show();
                         finish();
                         return;
                     }
 
                     empresaIdRh = rh.getEmpresaId();
-                    if (BuildConfig.DEBUG) {
-                        Log.d("ColaboradoresActivity", "Perfil RH verificado com sucesso. EmpresaId=" + empresaIdRh);
-                    }
-                    carregarFuncionariosAtivos();
+                    carregarMapeamentosEFuncionarios();
                 })
                 .addOnFailureListener(e -> {
                     exibirLoading(false);
-                    if (BuildConfig.DEBUG) {
-                        Log.e("ColaboradoresActivity", "Erro ao carregar dados do usuário RH: " + e.getMessage());
-                    }
                     Toast.makeText(this, "Erro ao carregar dados do usuário RH: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
                     finish();
                 });
+    }
+
+    private void carregarMapeamentosEFuncionarios() {
+        if (empresaIdRh == null) return;
+
+        setorDAO.listarPorEmpresa(empresaIdRh)
+                .addOnSuccessListener(setores -> {
+                    mapaSetoresNomes.clear();
+                    if (setores != null) {
+                        for (Setor s : setores) {
+                            if (s.getId() != null && s.getNome() != null) {
+                                mapaSetoresNomes.put(s.getId(), s.getNome());
+                            }
+                        }
+                    }
+
+                    bancoHorasDAO.listarPorEmpresa(empresaIdRh)
+                            .addOnSuccessListener(bancos -> {
+                                mapaSaldosMinutos.clear();
+                                if (bancos != null) {
+                                    for (com.easyclock.app.model.BancoHoras bh : bancos) {
+                                        if (bh.getFuncionarioId() != null) {
+                                            mapaSaldosMinutos.put(bh.getFuncionarioId(), bh.getSaldoTotalMinutos());
+                                        }
+                                    }
+                                }
+                                carregarFuncionariosAtivos();
+                            })
+                            .addOnFailureListener(e -> carregarFuncionariosAtivos());
+                })
+                .addOnFailureListener(e -> carregarFuncionariosAtivos());
     }
 
     private void carregarFuncionariosAtivos() {
@@ -220,7 +289,7 @@ public class ColaboradoresActivity extends AppCompatActivity {
                         }
                     }
 
-                    funcionarioAdapter.setLista(ativos);
+                    funcionarioAdapter.setLista(ativos, mapaSetoresNomes, mapaSaldosMinutos);
                     if (etSearchColaborador != null && etSearchColaborador.getText() != null) {
                         funcionarioAdapter.filtrar(etSearchColaborador.getText().toString());
                     }
@@ -257,6 +326,378 @@ public class ColaboradoresActivity extends AppCompatActivity {
                 });
     }
 
+    private void carregarSetores() {
+        if (empresaIdRh == null) return;
+
+        exibirLoading(true);
+
+        setorDAO.listarPorEmpresa(empresaIdRh)
+                .addOnSuccessListener(setores -> {
+                    funcionarioDAO.listarAtivosPorEmpresa(empresaIdRh)
+                            .addOnSuccessListener(funcionariosAtivos -> {
+                                exibirLoading(false);
+
+                                Map<String, Integer> contagemMap = new HashMap<>();
+                                if (funcionariosAtivos != null) {
+                                    for (Funcionario f : funcionariosAtivos) {
+                                        if (f.getSetorId() != null && !f.getSetorId().trim().isEmpty()) {
+                                            String sid = f.getSetorId().trim();
+                                            contagemMap.put(sid, contagemMap.getOrDefault(sid, 0) + 1);
+                                        }
+                                    }
+                                }
+
+                                List<Setor> listaSetores = setores != null ? setores : new ArrayList<>();
+                                setorAdapter.setLista(listaSetores, contagemMap);
+
+                                if (etSearchColaborador != null && etSearchColaborador.getText() != null) {
+                                    setorAdapter.filtrar(etSearchColaborador.getText().toString());
+                                }
+
+                                if (listaSetores.isEmpty()) {
+                                    if (tvEmptyStateColaboradores != null) {
+                                        tvEmptyStateColaboradores.setText("Nenhum setor cadastrado. Crie um setor para organizar os colaboradores da empresa.");
+                                        tvEmptyStateColaboradores.setVisibility(View.VISIBLE);
+                                    }
+                                } else {
+                                    atualizarEmptyState(false);
+                                }
+                            })
+                            .addOnFailureListener(e -> {
+                                exibirLoading(false);
+                                Toast.makeText(this, "Erro ao contar colaboradores do setor: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                            });
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Erro ao carregar setores: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    private void abrirDialogoEditarColaborador(Funcionario f) {
+        if (f == null || f.getUid() == null) return;
+
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_editar_colaborador, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        TextView tvNome = dialogView.findViewById(R.id.tvNomeColaboradorEditar);
+        Spinner spSetores = dialogView.findViewById(R.id.spSetoresColaborador);
+        Spinner spPerfil = dialogView.findViewById(R.id.spPerfilColaborador);
+        MaterialButton btnSalvar = dialogView.findViewById(R.id.btnSalvarEditarColaborador);
+        MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarEditarColaborador);
+
+        if (tvNome != null) {
+            tvNome.setText(f.getNome() != null ? f.getNome() : "Sem nome");
+        }
+
+        // Opções do Spinner de Perfil
+        List<String> perfisList = new ArrayList<>();
+        perfisList.add("Funcionário");
+        perfisList.add("Recursos Humanos (RH)");
+        ArrayAdapter<String> perfilAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, perfisList);
+        perfilAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        if (spPerfil != null) {
+            spPerfil.setAdapter(perfilAdapter);
+            if ("RH".equalsIgnoreCase(f.getPerfil())) {
+                spPerfil.setSelection(1);
+            } else {
+                spPerfil.setSelection(0);
+            }
+        }
+
+        // Opções do Spinner de Setores
+        List<Setor> listaSetoresAtivos = new ArrayList<>();
+        List<String> setoresNomesList = new ArrayList<>();
+        setoresNomesList.add("Sem setor definido");
+
+        setorDAO.listarAtivosPorEmpresa(empresaIdRh)
+                .addOnSuccessListener(setores -> {
+                    if (setores != null) {
+                        listaSetoresAtivos.addAll(setores);
+                        for (Setor s : setores) {
+                            setoresNomesList.add(s.getNome() != null ? s.getNome() : "Setor");
+                        }
+                    }
+
+                    ArrayAdapter<String> setorAdapterSpinner = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, setoresNomesList);
+                    setorAdapterSpinner.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                    if (spSetores != null) {
+                        spSetores.setAdapter(setorAdapterSpinner);
+
+                        // Selecionar o setor atual do funcionário
+                        if (f.getSetorId() != null && !f.getSetorId().trim().isEmpty()) {
+                            for (int i = 0; i < listaSetoresAtivos.size(); i++) {
+                                if (f.getSetorId().trim().equals(listaSetoresAtivos.get(i).getId())) {
+                                    spSetores.setSelection(i + 1);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                });
+
+        if (btnCancelar != null) {
+            btnCancelar.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        if (btnSalvar != null) {
+            btnSalvar.setOnClickListener(v -> {
+                int selSetorPos = spSetores != null ? spSetores.getSelectedItemPosition() : 0;
+                int selPerfilPos = spPerfil != null ? spPerfil.getSelectedItemPosition() : 0;
+
+                String novoSetorId = "";
+                String novoSetorNome = "Sem setor definido";
+                if (selSetorPos > 0 && selSetorPos - 1 < listaSetoresAtivos.size()) {
+                    Setor sSel = listaSetoresAtivos.get(selSetorPos - 1);
+                    novoSetorId = sSel.getId();
+                    novoSetorNome = sSel.getNome();
+                }
+
+                String novoPerfil = selPerfilPos == 1 ? "RH" : "FUNCIONARIO";
+
+                String perfilAtual = f.getPerfil() != null ? f.getPerfil().toUpperCase() : "FUNCIONARIO";
+                String setorAtualId = f.getSetorId() != null ? f.getSetorId() : "";
+
+                // Verificar se houve alteração real
+                if (novoPerfil.equals(perfilAtual) && novoSetorId.equals(setorAtualId)) {
+                    dialog.dismiss();
+                    Toast.makeText(this, "Nenhuma alteração foi realizada.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                dialog.dismiss();
+
+                final String finalNovoSetorId = novoSetorId;
+                final String finalNovoSetorNome = novoSetorNome;
+                final String finalNovoPerfil = novoPerfil;
+
+                // Fluxo 1: Promoção para RH
+                if ("FUNCIONARIO".equalsIgnoreCase(perfilAtual) && "RH".equalsIgnoreCase(novoPerfil)) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Confirmar Promoção para RH")
+                            .setMessage("Este colaborador receberá permissões administrativas e poderá acessar as funcionalidades de gerenciamento da empresa. Deseja continuar?")
+                            .setPositiveButton("PROMOVER", (d, w) -> executarSalvarAlteracaoColaborador(f, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId))
+                            .setNegativeButton("CANCELAR", null)
+                            .show();
+                }
+                // Fluxo 2: Rebaixamento para FUNCIONARIO
+                else if ("RH".equalsIgnoreCase(perfilAtual) && "FUNCIONARIO".equalsIgnoreCase(novoPerfil)) {
+                    String uidAtual = autenticacaoService.getUidAtual();
+                    if (uidAtual != null && uidAtual.trim().equals(f.getUid().trim())) {
+                        Toast.makeText(this, "Você não pode alterar seu próprio perfil de acesso.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    // Proteção do último RH ativo
+                    exibirLoading(true);
+                    funcionarioDAO.contarRhsAtivos(empresaIdRh)
+                            .addOnSuccessListener(countRhs -> {
+                                exibirLoading(false);
+                                if (countRhs <= 1) {
+                                    new AlertDialog.Builder(this)
+                                            .setTitle("Operação Bloqueada")
+                                            .setMessage("A empresa deve possuir pelo menos um usuário RH ativo. Promova outro colaborador antes de alterar o perfil de " + f.getNome() + ".")
+                                            .setPositiveButton("OK", null)
+                                            .show();
+                                    return;
+                                }
+
+                                new AlertDialog.Builder(this)
+                                        .setTitle("Confirmar Alteração para Funcionário")
+                                        .setMessage("Este colaborador perderá as permissões administrativas e passará a utilizar as funcionalidades de funcionário. Deseja continuar?")
+                                        .setPositiveButton("CONFIRMAR", (d, w) -> executarSalvarAlteracaoColaborador(f, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId))
+                                        .setNegativeButton("CANCELAR", null)
+                                        .show();
+                            })
+                            .addOnFailureListener(e -> {
+                                exibirLoading(false);
+                                Toast.makeText(this, "Erro ao verificar quantidade de RHs: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                            });
+                } else {
+                    executarSalvarAlteracaoColaborador(f, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId);
+                }
+            });
+        }
+
+        dialog.show();
+    }
+
+    private void executarSalvarAlteracaoColaborador(Funcionario f, String novoSetorId, String novoSetorNome, String novoPerfil, String perfilAnterior, String setorAnteriorId) {
+        String rhUid = autenticacaoService.getUidAtual();
+        if (f == null || f.getUid() == null || rhUid == null) return;
+
+        exibirLoading(true);
+
+        Map<String, Object> auditMap = new HashMap<>();
+        auditMap.put("tipoOperacao", "EDICAO_COLABORADOR");
+        auditMap.put("setorAnteriorId", setorAnteriorId);
+        auditMap.put("setorNovoId", novoSetorId);
+        auditMap.put("setorNovoNome", novoSetorNome);
+        auditMap.put("perfilAnterior", perfilAnterior);
+        auditMap.put("perfilNovo", novoPerfil);
+
+        funcionarioDAO.atualizarSetorEPerfil(f.getUid(), empresaIdRh, novoSetorId, novoPerfil, rhUid, auditMap)
+                .addOnSuccessListener(unused -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Colaborador atualizado com sucesso!", Toast.LENGTH_SHORT).show();
+                    carregarMapeamentosEFuncionarios();
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Falha ao atualizar colaborador: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                });
+    }
+
+    private void abrirDialogoCriarSetor() {
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_criar_setor, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        TextInputEditText etNome = dialogView.findViewById(R.id.etNomeCriarSetor);
+        MaterialButton btnConfirmar = dialogView.findViewById(R.id.btnConfirmarCriarSetor);
+        MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarCriarSetor);
+
+        if (btnCancelar != null) {
+            btnCancelar.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        if (btnConfirmar != null) {
+            btnConfirmar.setOnClickListener(v -> {
+                String nomeStr = etNome != null && etNome.getText() != null ? etNome.getText().toString().trim() : "";
+
+                if (nomeStr.isEmpty()) {
+                    Toast.makeText(this, "Informe o nome do setor.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                String rhUid = autenticacaoService.getUidAtual();
+                if (empresaIdRh == null || rhUid == null) return;
+
+                btnConfirmar.setEnabled(false);
+                exibirLoading(true);
+
+                setorDAO.criarSetor(empresaIdRh, nomeStr, rhUid)
+                        .addOnSuccessListener(id -> {
+                            exibirLoading(false);
+                            dialog.dismiss();
+                            Toast.makeText(this, "Setor '" + nomeStr + "' criado com sucesso!", Toast.LENGTH_SHORT).show();
+                            carregarSetores();
+                        })
+                        .addOnFailureListener(e -> {
+                            exibirLoading(false);
+                            btnConfirmar.setEnabled(true);
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Falha ao Criar Setor")
+                                    .setMessage(e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Erro ao criar setor.")
+                                    .setPositiveButton("OK", null)
+                                    .show();
+                        });
+            });
+        }
+
+        dialog.show();
+    }
+
+    private void abrirDialogoEditarSetor(Setor s) {
+        if (s == null || s.getId() == null) return;
+
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_editar_setor, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        TextInputEditText etNome = dialogView.findViewById(R.id.etNomeEditarSetor);
+        MaterialButton btnSalvar = dialogView.findViewById(R.id.btnSalvarEditarSetor);
+        MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarEditarSetor);
+
+        if (etNome != null && s.getNome() != null) {
+            etNome.setText(s.getNome());
+        }
+
+        if (btnCancelar != null) {
+            btnCancelar.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        if (btnSalvar != null) {
+            btnSalvar.setOnClickListener(v -> {
+                String nomeStr = etNome != null && etNome.getText() != null ? etNome.getText().toString().trim() : "";
+
+                if (nomeStr.isEmpty()) {
+                    Toast.makeText(this, "Informe o nome do setor.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                if (nomeStr.equalsIgnoreCase(s.getNome())) {
+                    dialog.dismiss();
+                    return;
+                }
+
+                btnSalvar.setEnabled(false);
+                exibirLoading(true);
+
+                setorDAO.atualizarNomeSetor(s.getId(), empresaIdRh, nomeStr)
+                        .addOnSuccessListener(unused -> {
+                            exibirLoading(false);
+                            dialog.dismiss();
+                            Toast.makeText(this, "Setor atualizado com sucesso!", Toast.LENGTH_SHORT).show();
+                            carregarSetores();
+                        })
+                        .addOnFailureListener(e -> {
+                            exibirLoading(false);
+                            btnSalvar.setEnabled(true);
+                            Toast.makeText(this, "Erro ao renomear setor: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                        });
+            });
+        }
+
+        dialog.show();
+    }
+
+    private void alternarStatusSetor(Setor s) {
+        if (s == null || s.getId() == null || empresaIdRh == null) return;
+
+        boolean novoStatus = !s.isAtivo();
+        String acaoStr = novoStatus ? "reativar" : "desativar";
+
+        new AlertDialog.Builder(this)
+                .setTitle("Confirmar Alteração de Status")
+                .setMessage("Deseja " + acaoStr + " o setor '" + (s.getNome() != null ? s.getNome() : "Selecionado") + "'?")
+                .setPositiveButton("CONFIRMAR", (dialog, which) -> {
+                    exibirLoading(true);
+                    setorDAO.alternarStatusSetor(s.getId(), empresaIdRh, novoStatus)
+                            .addOnSuccessListener(unused -> {
+                                exibirLoading(false);
+                                Toast.makeText(this, "Status do setor alterado com sucesso!", Toast.LENGTH_SHORT).show();
+                                carregarSetores();
+                            })
+                            .addOnFailureListener(e -> {
+                                exibirLoading(false);
+                                new AlertDialog.Builder(this)
+                                        .setTitle("Operação Bloqueada")
+                                        .setMessage(e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Erro ao alterar status do setor.")
+                                        .setPositiveButton("OK", null)
+                                        .show();
+                            });
+                })
+                .setNegativeButton("CANCELAR", null)
+                .show();
+    }
+
     private void confirmarAutorizacaoRecadastroFacial(Funcionario funcionario) {
         if (funcionario == null || funcionario.getUid() == null) return;
 
@@ -282,8 +723,7 @@ public class ColaboradoresActivity extends AppCompatActivity {
                     carregarFuncionariosAtivos();
                 })
                 .addOnFailureListener(e -> {
-                    // Fallback para atualização direta do campo se o documento de solicitação não existir
-                    java.util.Map<String, Object> updateMap = new java.util.HashMap<>();
+                    Map<String, Object> updateMap = new HashMap<>();
                     updateMap.put("solicitacaoRecadastroAutorizada", true);
                     updateMap.put("solicitacaoRecadastroPendente", false);
 
@@ -376,6 +816,7 @@ public class ColaboradoresActivity extends AppCompatActivity {
 
     private void atualizarEmptyState(boolean vazia) {
         if (tvEmptyStateColaboradores != null) {
+            tvEmptyStateColaboradores.setText(R.string.nenhum_registro_encontrado);
             tvEmptyStateColaboradores.setVisibility(vazia ? View.VISIBLE : View.GONE);
         }
     }

@@ -58,7 +58,6 @@ public class RegistroPontoActivity extends AppCompatActivity {
 
     private TextView tvProximaMarcacao;
     private MaterialButton btnConfirmarPonto;
-    private MaterialButton btnVerHistoricoPonto;
 
     private AutenticacaoService autenticacaoService;
     private FuncionarioDAO funcionarioDAO;
@@ -116,7 +115,6 @@ public class RegistroPontoActivity extends AppCompatActivity {
 
         tvProximaMarcacao = findViewById(R.id.tvProximaMarcacao);
         btnConfirmarPonto = findViewById(R.id.btnConfirmarPonto);
-        btnVerHistoricoPonto = findViewById(R.id.btnVerHistoricoPonto);
 
         SimpleDateFormat sdfDataRef = new SimpleDateFormat("yyyy-MM-dd", new Locale("pt", "BR"));
         sdfDataRef.setTimeZone(TimeZone.getTimeZone("UTC"));
@@ -133,13 +131,6 @@ public class RegistroPontoActivity extends AppCompatActivity {
 
         if (btnConfirmarPonto != null) {
             btnConfirmarPonto.setOnClickListener(v -> realizarRegistroPontoComValidacaoLocalizacao());
-        }
-
-        if (btnVerHistoricoPonto != null) {
-            btnVerHistoricoPonto.setOnClickListener(v -> {
-                Intent intent = new Intent(RegistroPontoActivity.this, HistoricoPontoActivity.class);
-                startActivity(intent);
-            });
         }
     }
 

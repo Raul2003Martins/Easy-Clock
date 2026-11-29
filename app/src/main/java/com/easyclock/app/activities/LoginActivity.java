@@ -2,8 +2,10 @@ package com.easyclock.app.activities;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.InputType;
 import android.util.Patterns;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -15,6 +17,7 @@ import com.easyclock.app.dao.FuncionarioDAO;
 import com.easyclock.app.service.AutenticacaoService;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.firebase.auth.FirebaseAuth;
 
 public class LoginActivity extends AppCompatActivity {
 
@@ -55,9 +58,7 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         if (tvEsqueciSenha != null) {
-            tvEsqueciSenha.setOnClickListener(v ->
-                    Toast.makeText(this, "Funcionalidade disponível em breve", Toast.LENGTH_SHORT).show()
-            );
+            tvEsqueciSenha.setOnClickListener(v -> exibirDialogoRecuperarSenha());
         }
 
         if (tvCadastrarLogin != null) {
@@ -67,6 +68,43 @@ public class LoginActivity extends AppCompatActivity {
         if (tvCadastrarEmpresaLogin != null) {
             tvCadastrarEmpresaLogin.setOnClickListener(this::abrirCadastroEmpresa);
         }
+    }
+
+    private void exibirDialogoRecuperarSenha() {
+        final EditText etEmailRecuperacao = new EditText(this);
+        etEmailRecuperacao.setHint("E-mail cadastrado");
+        etEmailRecuperacao.setInputType(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+
+        if (etEmailLogin != null && etEmailLogin.getText() != null) {
+            String emailAtual = etEmailLogin.getText().toString().trim();
+            if (!emailAtual.isEmpty()) {
+                etEmailRecuperacao.setText(emailAtual);
+            }
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("RECUPERAR SENHA")
+                .setMessage("Informe seu e-mail cadastrado para receber as instruções de redefinição de senha.")
+                .setView(etEmailRecuperacao)
+                .setPositiveButton("ENVIAR LINK DE RECUPERAÇÃO", (dialog, which) -> {
+                    String email = etEmailRecuperacao.getText() != null ? etEmailRecuperacao.getText().toString().trim() : "";
+
+                    if (email.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                        Toast.makeText(this, "Por favor, informe um endereço de e-mail válido.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    FirebaseAuth.getInstance().sendPasswordResetEmail(email)
+                            .addOnCompleteListener(task -> {
+                                new AlertDialog.Builder(this)
+                                        .setTitle("Solicitação Processada")
+                                        .setMessage("Se o e-mail estiver cadastrado, você receberá instruções para redefinir sua senha.")
+                                        .setPositiveButton("OK", null)
+                                        .show();
+                            });
+                })
+                .setNegativeButton("CANCELAR", null)
+                .show();
     }
 
     private void realizarLogin() {
@@ -125,7 +163,6 @@ public class LoginActivity extends AppCompatActivity {
                     }
 
                     String status = funcionario.getStatus();
-                    String perfil = funcionario.getPerfil();
 
                     if ("PENDENTE_APROVACAO".equalsIgnoreCase(status)) {
                         exibirMensagem(

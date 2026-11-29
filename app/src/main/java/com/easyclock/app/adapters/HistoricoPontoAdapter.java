@@ -14,7 +14,6 @@ import com.easyclock.app.model.Ponto;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -59,7 +58,9 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
                 }
 
                 String horaFormatted = "--:--";
-                if (p.getDataHora() != null) {
+                if (p.getHorarioAjustado() != null && !p.getHorarioAjustado().trim().isEmpty()) {
+                    horaFormatted = p.getHorarioAjustado().trim();
+                } else if (p.getDataHora() != null) {
                     horaFormatted = sdfTime.format(p.getDataHora().toDate());
                 }
 

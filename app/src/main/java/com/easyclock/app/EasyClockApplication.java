@@ -2,6 +2,8 @@ package com.easyclock.app;
 
 import android.app.Application;
 
+import androidx.appcompat.app.AppCompatDelegate;
+
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.functions.FirebaseFunctions;
@@ -20,6 +22,9 @@ public class EasyClockApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+
+        // Padroniza a aplicação inteira no TEMA CLARO (Light Mode) independente do modo noturno do SO
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
 
         if (BuildConfig.DEBUG && USE_FIREBASE_EMULATORS) {
             configurarEmuladoresFirebase();
