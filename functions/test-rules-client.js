@@ -1722,6 +1722,103 @@ async function main() {
         await assertSucceeds(promise);
       });
 
+  // -------------------------------------------------------------
+  // GRUPO M: RECONCILIAÇÃO FINANCEIRA E VERSÃO FINANCEIRA (77 A 80)
+  // -------------------------------------------------------------
+
+  await test("77. Recuperação financeira do saldo da Thais (+30m)",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("bancoHoras")
+              .doc(funcAUid).set({
+                funcionarioId: funcAUid,
+                empresaId: empresaAId,
+                saldoTotalMinutos: -1890,
+                versaoFinanceira: 1,
+              });
+        });
+
+        const batch = dbRhA.batch();
+        batch.set(dbRhA.collection("auditoriaAprovacoes").doc(), {
+          rhUid: rhAUid,
+          empresaId: empresaAId,
+          targetUid: funcAUid,
+          tipo: "RECUPERACAO_SALDO_INCONSISTENTE",
+          saldoAnterior: -1890,
+          saldoCorrigido: -1860,
+          diferencaAplicada: 30,
+          versaoAnterior: 1,
+          novaVersao: 2,
+        });
+
+        batch.set(dbRhA.collection("bancoHoras").doc(funcAUid), {
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          saldoTotalMinutos: -1860,
+          versaoFinanceira: 2,
+        }, {merge: true});
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("78. Incremento de versaoFinanceira em ajuste do RH",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const batch = dbRhA.batch();
+        batch.set(dbRhA.collection("historicoBancoHoras").doc("adj_v2_78"), {
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          minutosSaldo: 30,
+          tipo: "AJUSTE_MANUAL_RH",
+          justificativa: "Ajuste manual com incremento de versaoFinanceira",
+          rhUid: rhAUid,
+        });
+
+        batch.set(dbRhA.collection("bancoHoras").doc(funcAUid), {
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          saldoTotalMinutos: -1830,
+          versaoFinanceira: 3,
+        }, {merge: true});
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("79. Recuperação não autorizada por funcionário comum - NEGADO",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("auditoriaAprovacoes").add({
+          rhUid: funcAUid,
+          empresaId: empresaAId,
+          targetUid: funcAUid,
+          tipo: "RECUPERACAO_SALDO_INCONSISTENTE",
+        });
+
+        await assertFails(promise);
+      });
+
+  await test("80. Recuperação não autorizada por RH de outra empresa - NEGADO",
+      async () => {
+        const rhBCtx = testEnv.authenticatedContext(rhBUid);
+        const dbRhB = rhBCtx.firestore();
+
+        const promise = dbRhB.collection("auditoriaAprovacoes").add({
+          rhUid: rhBUid,
+          empresaId: empresaAId,
+          targetUid: funcAUid,
+          tipo: "RECUPERACAO_SALDO_INCONSISTENTE",
+        });
+
+        await assertFails(promise);
+      });
+
   console.log("\n=================================================");
   console.log(`  RESULTADO: ${passed} PASSARAM, ${failed} FALHARAM.`);
   console.log("=================================================");

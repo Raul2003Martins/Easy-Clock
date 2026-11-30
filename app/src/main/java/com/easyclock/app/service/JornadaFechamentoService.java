@@ -533,6 +533,7 @@ public class JornadaFechamentoService {
                 bhUp.put("saldoTotalMinutos", saldoTotalAtual + deltaSaldoTotal);
                 bhUp.put("totalPositivasMinutos", totalPositivasAtual + deltaPositivas);
                 bhUp.put("totalNegativasMinutos", totalNegativasAtual + deltaNegativas);
+                bhUp.put("versaoFinanceira", FieldValue.increment(1L));
                 bhUp.put("atualizadoEm", FieldValue.serverTimestamp());
 
                 transaction.set(bhRef, bhUp, SetOptions.merge());

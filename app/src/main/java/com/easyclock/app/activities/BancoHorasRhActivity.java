@@ -211,13 +211,18 @@ public class BancoHorasRhActivity extends AppCompatActivity {
     }
 
     private void verificarERecuperarSaldoInconsistente() {
-        if (funcionarioSelecionado == null || targetFuncionarioUid == null) return;
+        if (funcionarioSelecionado == null || targetFuncionarioUid == null || empresaIdRh == null || rhUid == null) return;
+
+        final String capturedTargetUid = targetFuncionarioUid;
+        final String capturedEmpresaIdRh = empresaIdRh;
+        final String capturedRhUid = rhUid;
+        final String capturedNome = funcionarioSelecionado.getNome() != null ? funcionarioSelecionado.getNome() : targetFuncionarioUid;
 
         if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
 
         com.google.firebase.firestore.FirebaseFirestore.getInstance()
                 .collection("bancoHoras")
-                .document(targetFuncionarioUid)
+                .document(capturedTargetUid)
                 .get(com.google.firebase.firestore.Source.SERVER)
                 .addOnSuccessListener(bhSnap -> {
                     long saldoAtualConsolidado = 0;
@@ -235,8 +240,8 @@ public class BancoHorasRhActivity extends AppCompatActivity {
 
                     com.google.firebase.firestore.FirebaseFirestore.getInstance()
                             .collection("historicoBancoHoras")
-                            .whereEqualTo("empresaId", empresaIdRh)
-                            .whereEqualTo("funcionarioId", targetFuncionarioUid)
+                            .whereEqualTo("empresaId", capturedEmpresaIdRh)
+                            .whereEqualTo("funcionarioId", capturedTargetUid)
                             .get(com.google.firebase.firestore.Source.SERVER)
                             .addOnSuccessListener(histQuery -> {
                                 if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
@@ -257,7 +262,7 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                                 if (diferenca == 0) {
                                     new AlertDialog.Builder(this)
                                             .setTitle("Diagnóstico de Saldo")
-                                            .setMessage("O saldo consolidado de " + funcionarioSelecionado.getNome() + " (" +
+                                            .setMessage("O saldo consolidado de " + capturedNome + " (" +
                                                     BancoHorasService.formatarMinutosParaHoraString(finalSaldoAtual) +
                                                     ") já está 100% consistente com a soma de seu histórico.")
                                             .setPositiveButton("OK", null)
@@ -269,7 +274,7 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                                                     "• Ajuste Delta de Recuperação: %s\n" +
                                                     "• Versão Financeira do Servidor: v%d\n\n" +
                                                     "Deseja aplicar a recuperação atômica transacional?",
-                                            funcionarioSelecionado.getNome(),
+                                            capturedNome,
                                             BancoHorasService.formatarMinutosParaHoraString(finalSaldoAtual),
                                             BancoHorasService.formatarMinutosParaHoraString(finalSoma),
                                             BancoHorasService.formatarMinutosParaHoraString(diferenca),
@@ -280,7 +285,7 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                                             .setMessage(msg)
                                             .setPositiveButton("EXECUTAR RECUPERAÇÃO", (dialog, which) -> {
                                                 if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
-                                                bancoHorasDAO.executarRecuperacaoSaldosInconsistentesRh(rhUid, empresaIdRh, targetFuncionarioUid, finalVersaoEsperada)
+                                                bancoHorasDAO.executarRecuperacaoSaldosInconsistentesRh(capturedRhUid, capturedEmpresaIdRh, capturedTargetUid, finalVersaoEsperada)
                                                         .addOnSuccessListener(v -> {
                                                             Toast.makeText(this, "Saldo recuperado com sucesso!", Toast.LENGTH_SHORT).show();
                                                             carregarDadosBancoDoFuncionario();
