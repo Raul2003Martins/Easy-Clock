@@ -14,24 +14,28 @@ import com.easyclock.app.model.Ponto;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.Timestamp;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
-import com.google.firebase.firestore.WriteBatch;
+import com.google.firebase.firestore.SetOptions;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 
 public class JornadaFechamentoService {
 
-    private static final String TAG = "FECHAMENTO_JORNADA";
+    private static final String TAG = "JORNADA_DEBUG";
 
     private final FirebaseFirestore db;
     private final FuncionarioDAO funcionarioDAO;
@@ -63,47 +67,72 @@ public class JornadaFechamentoService {
 
         return funcionarioDAO.buscarPorUid(uid)
                 .continueWithTask(taskFunc -> {
-                    if (!taskFunc.isSuccessful()) throw taskFunc.getException();
+                    if (!taskFunc.isSuccessful()) {
+                        Log.e(TAG, "Falha ao consultar funcionário: " + taskFunc.getException());
+                        return Tasks.forException(taskFunc.getException() != null ? taskFunc.getException() : new IllegalStateException("Falha ao consultar funcionário."));
+                    }
                     Funcionario func = taskFunc.getResult();
                     if (func == null || !"ATIVO".equalsIgnoreCase(func.getStatus())) {
                         return Tasks.forResult(null);
                     }
 
                     String empId = (empresaId != null && !empresaId.trim().isEmpty()) ? empresaId.trim() : func.getEmpresaId();
-                    String jornadaId = func.getJornadaId();
+                    if (empId == null || empId.trim().isEmpty()) {
+                        empId = func.getEmpresaId();
+                    }
 
+                    String jornadaId = func.getJornadaId();
                     Task<JornadaTrabalho> taskJornada = (jornadaId != null && !jornadaId.trim().isEmpty())
                             ? jornadaDAO.buscarPorId(jornadaId)
                             : Tasks.forResult(null);
 
+                    String finalEmpId = empId;
                     return taskJornada.continueWithTask(tJor -> {
-                        JornadaTrabalho jornada = tJor.isSuccessful() ? tJor.getResult() : null;
+                        if (!tJor.isSuccessful()) {
+                            Log.e(TAG, "Falha ao consultar jornada: " + tJor.getException());
+                            return Tasks.forException(tJor.getException() != null ? tJor.getException() : new IllegalStateException("Falha ao consultar jornada."));
+                        }
+                        JornadaTrabalho jornada = tJor.getResult();
 
                         return db.collection("historicoBancoHoras")
-                                .whereEqualTo("empresaId", empId)
+                                .whereEqualTo("empresaId", finalEmpId)
                                 .whereEqualTo("funcionarioId", uid)
                                 .get()
                                 .continueWithTask(tHist -> {
                                     if (!tHist.isSuccessful()) {
                                         Log.e(TAG, "Falha na consulta do historicoBancoHoras. Abortando fechamento para evitar leitura incompleta: " + tHist.getException());
-                                        return Tasks.forResult(null);
+                                        return Tasks.forException(tHist.getException() != null ? tHist.getException() : new IllegalStateException("Falha ao consultar histórico de banco de horas."));
                                     }
-                                    Map<String, HistoricoBancoHoras> historicoProcessadoMap = new HashMap<>();
+
+                                    Set<String> datasFechadasDiarias = new HashSet<>();
+                                    Map<String, HistoricoBancoHoras> mapaFechamentosDiarios = new HashMap<>();
+
                                     if (tHist.getResult() != null) {
                                         for (QueryDocumentSnapshot doc : tHist.getResult()) {
                                             HistoricoBancoHoras h = doc.toObject(HistoricoBancoHoras.class);
-                                            if (h != null && h.getDataReferencia() != null) {
-                                                historicoProcessadoMap.put(h.getDataReferencia().trim(), h);
+                                            if (h != null) {
+                                                String tipo = h.getTipo();
+                                                String dRef = h.getDataReferencia();
+                                                if (dRef != null && !dRef.trim().isEmpty() && !"AJUSTE_MANUAL_RH".equalsIgnoreCase(tipo)) {
+                                                    datasFechadasDiarias.add(dRef.trim());
+                                                    mapaFechamentosDiarios.put(dRef.trim(), h);
+                                                }
                                             }
                                         }
                                     }
 
                                     return db.collection("ponto")
+                                            .whereEqualTo("empresaId", finalEmpId)
                                             .whereEqualTo("funcionarioId", uid)
                                             .get()
                                             .continueWithTask(tPontos -> {
+                                                if (!tPontos.isSuccessful()) {
+                                                    Log.e(TAG, "Falha na consulta de pontos. Abortando fechamento: " + tPontos.getException());
+                                                    return Tasks.forException(tPontos.getException() != null ? tPontos.getException() : new IllegalStateException("Falha ao consultar pontos."));
+                                                }
+
                                                 Map<String, List<Ponto>> pontosPorDataMap = new HashMap<>();
-                                                if (tPontos.isSuccessful() && tPontos.getResult() != null) {
+                                                if (tPontos.getResult() != null) {
                                                     for (QueryDocumentSnapshot doc : tPontos.getResult()) {
                                                         Ponto p = doc.toObject(Ponto.class);
                                                         if (p != null && p.getDataReferencia() != null) {
@@ -115,12 +144,18 @@ public class JornadaFechamentoService {
                                                 }
 
                                                 return db.collection("solicitacoesFerias")
+                                                        .whereEqualTo("empresaId", finalEmpId)
                                                         .whereEqualTo("funcionarioId", uid)
                                                         .whereEqualTo("status", "APROVADO")
                                                         .get()
                                                         .continueWithTask(tFerias -> {
+                                                            if (!tFerias.isSuccessful()) {
+                                                                Log.e(TAG, "Falha na consulta de solicitações de férias. Abortando fechamento: " + tFerias.getException());
+                                                                return Tasks.forException(tFerias.getException() != null ? tFerias.getException() : new IllegalStateException("Falha ao consultar férias."));
+                                                            }
+
                                                             List<Map<String, String>> feriasAprovadas = new ArrayList<>();
-                                                            if (tFerias.isSuccessful() && tFerias.getResult() != null) {
+                                                            if (tFerias.getResult() != null) {
                                                                 for (QueryDocumentSnapshot doc : tFerias.getResult()) {
                                                                     String dIni = doc.getString("dataInicio");
                                                                     String dFim = doc.getString("dataFim");
@@ -134,12 +169,18 @@ public class JornadaFechamentoService {
                                                             }
 
                                                             return db.collection("justificativasFalta")
+                                                                    .whereEqualTo("empresaId", finalEmpId)
                                                                     .whereEqualTo("funcionarioId", uid)
                                                                     .whereEqualTo("status", "APROVADO")
                                                                     .get()
                                                                     .continueWithTask(tJust -> {
+                                                                        if (!tJust.isSuccessful()) {
+                                                                            Log.e(TAG, "Falha na consulta de justificativas de falta. Abortando fechamento: " + tJust.getException());
+                                                                            return Tasks.forException(tJust.getException() != null ? tJust.getException() : new IllegalStateException("Falha ao consultar justificativas de falta."));
+                                                                        }
+
                                                                         List<String> faltasJustificadas = new ArrayList<>();
-                                                                        if (tJust.isSuccessful() && tJust.getResult() != null) {
+                                                                        if (tJust.getResult() != null) {
                                                                             for (QueryDocumentSnapshot doc : tJust.getResult()) {
                                                                                 String dFalta = doc.getString("dataFalta");
                                                                                 if (dFalta != null) {
@@ -149,8 +190,9 @@ public class JornadaFechamentoService {
                                                                         }
 
                                                                         return executarProcessamentoDatas(
-                                                                                empId, uid, func, jornada,
-                                                                                historicoProcessadoMap,
+                                                                                finalEmpId, uid, func, jornada,
+                                                                                datasFechadasDiarias,
+                                                                                mapaFechamentosDiarios,
                                                                                 pontosPorDataMap,
                                                                                 feriasAprovadas,
                                                                                 faltasJustificadas
@@ -165,19 +207,17 @@ public class JornadaFechamentoService {
 
     private Task<Void> executarProcessamentoDatas(
             String empresaId, String uid, Funcionario func, JornadaTrabalho jornada,
-            Map<String, HistoricoBancoHoras> historicoMap,
+            Set<String> datasFechadasDiarias,
+            Map<String, HistoricoBancoHoras> mapaFechamentosDiarios,
             Map<String, List<Ponto>> pontosMap,
             List<Map<String, String>> feriasAprovadas,
             List<String> faltasJustificadas) {
 
-        SimpleDateFormat sdfUtc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        sdfUtc.setTimeZone(TimeZone.getTimeZone("UTC"));
-
-        SimpleDateFormat sdfSpTime = new SimpleDateFormat("HH:mm", Locale.US);
-        sdfSpTime.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
+        SimpleDateFormat sdfDataRef = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        sdfDataRef.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
 
         Date agora = new Date();
-        String hojeStr = sdfUtc.format(agora);
+        String hojeStr = sdfDataRef.format(agora);
 
         Calendar calStart = Calendar.getInstance(TimeZone.getTimeZone("America/Sao_Paulo"));
         if (func != null && func.getDataAdmissao() != null) {
@@ -185,7 +225,8 @@ public class JornadaFechamentoService {
         } else if (func != null && func.getCriadoEm() != null) {
             calStart.setTime(func.getCriadoEm().toDate());
         } else {
-            calStart.add(Calendar.DAY_OF_YEAR, -30);
+            Log.w(TAG, "Sem data de admissão ou criação válida para UID=" + uid + ". Fechamento suspenso para evitar faltas arbitrárias.");
+            return Tasks.forResult(null);
         }
 
         Calendar calHoje = Calendar.getInstance(TimeZone.getTimeZone("America/Sao_Paulo"));
@@ -194,12 +235,6 @@ public class JornadaFechamentoService {
         calHoje.set(Calendar.MINUTE, 0);
         calHoje.set(Calendar.SECOND, 0);
         calHoje.set(Calendar.MILLISECOND, 0);
-
-        WriteBatch batch = db.batch();
-        final long[] incrementoSaldoTotalMinutos = new long[]{0};
-        final long[] incrementoPositivas = new long[]{0};
-        final long[] incrementoNegativas = new long[]{0};
-        final boolean[] houveAlteracao = new boolean[]{false};
 
         String horaEntradaPrevista = (jornada != null && jornada.getEntrada() != null && !jornada.getEntrada().trim().isEmpty())
                 ? jornada.getEntrada().trim() : "08:00";
@@ -220,8 +255,18 @@ public class JornadaFechamentoService {
         iter.set(Calendar.SECOND, 0);
         iter.set(Calendar.MILLISECOND, 0);
 
+        List<String> datasParaProcessar = new ArrayList<>();
+        Map<String, Long> saldoCalculadoPorData = new HashMap<>();
+        Map<String, String> situacaoPorData = new HashMap<>();
+        Map<String, Long> minsTrabPorData = new HashMap<>();
+        Map<String, Long> minsAbonPorData = new HashMap<>();
+        Map<String, Long> minsPrevPorData = new HashMap<>();
+        Map<String, Long> tolPorData = new HashMap<>();
+
+        Map<String, Long> regularizacoesParaProcessar = new HashMap<>();
+
         while (iter.before(calHoje)) {
-            String dataRef = sdfUtc.format(iter.getTime());
+            String dataRef = sdfDataRef.format(iter.getTime());
 
             Calendar calCutoff = (Calendar) iter.clone();
             calCutoff.add(Calendar.DAY_OF_YEAR, 1);
@@ -234,32 +279,17 @@ public class JornadaFechamentoService {
                 continue;
             }
 
-            if (historicoMap != null && historicoMap.containsKey(dataRef)) {
-                HistoricoBancoHoras histExistente = historicoMap.get(dataRef);
-                boolean diaPrevistoCheck = BancoHorasService.isDiaTrabalhoPrevisto(jornada, iter);
-                List<Ponto> pontosDoDiaCheck = pontosMap.get(dataRef);
-                boolean temPontosCheck = pontosDoDiaCheck != null && !pontosDoDiaCheck.isEmpty();
+            boolean diaPrevisto = BancoHorasService.isDiaTrabalhoPrevisto(jornada, iter);
+            List<Ponto> pontosDoDia = pontosMap.get(dataRef);
+            boolean temPontos = pontosDoDia != null && !pontosDoDia.isEmpty();
 
-                if (!diaPrevistoCheck && !temPontosCheck && histExistente != null && "FALTA_INTEGRAL".equalsIgnoreCase(histExistente.getSituacao())) {
+            if (datasFechadasDiarias != null && datasFechadasDiarias.contains(dataRef)) {
+                HistoricoBancoHoras histExistente = mapaFechamentosDiarios.get(dataRef);
+                if (!diaPrevisto && !temPontos && histExistente != null && "FALTA_INTEGRAL".equalsIgnoreCase(histExistente.getSituacao())) {
                     long saldoIncorreto = histExistente.getMinutosSaldo();
                     if (saldoIncorreto < 0) {
                         long diferencaCorrecao = Math.abs(saldoIncorreto);
-
-                        String histId = uid + "_" + dataRef + "_BANCO";
-                        Map<String, Object> histUp = new HashMap<>();
-                        histUp.put("situacao", "REGULARIZADO_ESCALA");
-                        histUp.put("minutosSaldo", 0L);
-                        histUp.put("justificativa", "Regularização de falta indevida em dia sem expediente");
-                        histUp.put("atualizadoEm", FieldValue.serverTimestamp());
-
-                        batch.update(db.collection("historicoBancoHoras").document(histId), histUp);
-
-                        incrementoSaldoTotalMinutos[0] += diferencaCorrecao;
-                        incrementoNegativas[0] -= diferencaCorrecao;
-                        if (incrementoNegativas[0] < 0) incrementoNegativas[0] = 0;
-                        houveAlteracao[0] = true;
-
-                        Log.d("JORNADA_DEBUG", "Regularização efetuada em " + dataRef + ": +" + diferencaCorrecao + " min (" + BancoHorasService.formatarMinutosParaHoraString(diferencaCorrecao) + ")");
+                        regularizacoesParaProcessar.put(dataRef, diferencaCorrecao);
                     }
                 }
 
@@ -267,14 +297,10 @@ public class JornadaFechamentoService {
                 continue;
             }
 
-            boolean diaPrevisto = BancoHorasService.isDiaTrabalhoPrevisto(jornada, iter);
             long cargaPrevistaMinutos = BancoHorasService.obterMinutosPrevistosNoDia(jornada, iter);
 
             boolean emFerias = isDataEmRange(dataRef, feriasAprovadas);
             boolean faltaJustificada = faltasJustificadas.contains(dataRef);
-
-            List<Ponto> pontosDoDia = pontosMap.get(dataRef);
-            boolean temPontos = pontosDoDia != null && !pontosDoDia.isEmpty();
 
             if (!diaPrevisto && !temPontos) {
                 iter.add(Calendar.DAY_OF_YEAR, 1);
@@ -284,7 +310,6 @@ public class JornadaFechamentoService {
             long minsTrabalhados = 0;
             long minsAbonados = 0;
             String situacao;
-            String tipoLancamento = "FECHAMENTO_AUTOMATICO";
 
             if (emFerias) {
                 situacao = "FERIAS";
@@ -317,96 +342,143 @@ public class JornadaFechamentoService {
             long tolerancia = jornada != null ? jornada.getToleranciaMinutos() : 5;
             long saldoDia = BancoHorasService.calcularSaldoMinutos(minsTrabalhados, minsAbonados, cargaPrevistaMinutos, tolerancia);
 
-            String histId = uid + "_" + dataRef + "_BANCO";
-            Map<String, Object> histData = new HashMap<>();
-            histData.put("id", histId);
-            histData.put("funcionarioId", uid);
-            histData.put("empresaId", empresaId);
-            histData.put("dataReferencia", dataRef);
-            histData.put("minutosTrabalhados", minsTrabalhados);
-            histData.put("minutosPrevistos", cargaPrevistaMinutos);
-            histData.put("minutosSaldo", saldoDia);
-            histData.put("tipo", tipoLancamento);
-            histData.put("situacao", situacao);
-            histData.put("justificativa", "Encerramento automático de jornada (" + situacao + ")");
-            histData.put("dataLancamento", FieldValue.serverTimestamp());
-            histData.put("criadoEm", FieldValue.serverTimestamp());
-
-            batch.set(db.collection("historicoBancoHoras").document(histId), histData);
-            incrementoSaldoTotalMinutos[0] += saldoDia;
-            if (saldoDia > 0) {
-                incrementoPositivas[0] += saldoDia;
-            } else if (saldoDia < 0) {
-                incrementoNegativas[0] += Math.abs(saldoDia);
-            }
-            houveAlteracao[0] = true;
-
-            Log.d(TAG, "Jornada Fechada: " + dataRef + " | Situacao: " + situacao + " | MinsTrab: " + minsTrabalhados + " | Saldo: " + saldoDia);
+            datasParaProcessar.add(dataRef);
+            saldoCalculadoPorData.put(dataRef, saldoDia);
+            situacaoPorData.put(dataRef, situacao);
+            minsTrabPorData.put(dataRef, minsTrabalhados);
+            minsAbonPorData.put(dataRef, minsAbonados);
+            minsPrevPorData.put(dataRef, cargaPrevistaMinutos);
+            tolPorData.put(dataRef, tolerancia);
 
             iter.add(Calendar.DAY_OF_YEAR, 1);
         }
 
-        return db.collection("controleExpedienteAtivo").document(uid).get()
-                .continueWithTask(tCtrl -> {
-                    if (tCtrl.isSuccessful() && tCtrl.getResult() != null && tCtrl.getResult().exists()) {
-                        String st = tCtrl.getResult().getString("estado");
-                        String dRefCtrl = tCtrl.getResult().getString("dataReferencia");
-                        if ("ABERTO".equalsIgnoreCase(st) && dRefCtrl != null && !hojeStr.equals(dRefCtrl.trim())) {
-                            Map<String, Object> ctrlUp = new HashMap<>();
-                            ctrlUp.put("estado", "FECHADO");
-                            ctrlUp.put("atualizadoEm", FieldValue.serverTimestamp());
-                            batch.update(db.collection("controleExpedienteAtivo").document(uid), ctrlUp);
-                        }
+        if (datasParaProcessar.isEmpty() && regularizacoesParaProcessar.isEmpty()) {
+            return fecharControleExpedienteSeInativo(uid, hojeStr);
+        }
+
+        return db.runTransaction(transaction -> {
+            DocumentReference bhRef = db.collection("bancoHoras").document(uid);
+            DocumentSnapshot bhSnap = transaction.get(bhRef);
+
+            long saldoTotalAtual = 0;
+            long totalPositivasAtual = 0;
+            long totalNegativasAtual = 0;
+
+            if (bhSnap.exists()) {
+                Long s = bhSnap.getLong("saldoTotalMinutos");
+                Long p = bhSnap.getLong("totalPositivasMinutos");
+                Long n = bhSnap.getLong("totalNegativasMinutos");
+                if (s != null) saldoTotalAtual = s;
+                if (p != null) totalPositivasAtual = p;
+                if (n != null) totalNegativasAtual = n;
+            }
+
+            long deltaSaldoTotal = 0;
+            long deltaPositivas = 0;
+            long deltaNegativas = 0;
+
+            // 1. Processar regularizações atômicas
+            for (Map.Entry<String, Long> entry : regularizacoesParaProcessar.entrySet()) {
+                String dRefReg = entry.getKey();
+                long diferenca = entry.getValue();
+
+                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefReg + "_BANCO");
+                DocumentSnapshot histSnap = transaction.get(histRef);
+
+                if (histSnap.exists() && "FALTA_INTEGRAL".equalsIgnoreCase(histSnap.getString("situacao"))) {
+                    Map<String, Object> regUp = new HashMap<>();
+                    regUp.put("situacao", "REGULARIZADO_ESCALA");
+                    regUp.put("minutosSaldo", 0L);
+                    regUp.put("justificativa", "Regularização de falta indevida em dia sem expediente");
+                    regUp.put("atualizadoEm", FieldValue.serverTimestamp());
+
+                    transaction.update(histRef, regUp);
+                    deltaSaldoTotal += diferenca;
+                    if (totalNegativasAtual >= diferenca) {
+                        deltaNegativas -= diferenca;
                     }
+                }
+            }
 
-                    return db.collection("bancoHoras").document(uid).get()
-                            .continueWithTask(tBanco -> {
-                                long saldoConsolidadoAtual = 0;
-                                if (tBanco.isSuccessful() && tBanco.getResult() != null && tBanco.getResult().exists()) {
-                                    Long val = tBanco.getResult().getLong("saldoTotalMinutos");
-                                    if (val != null) saldoConsolidadoAtual = val;
-                                }
+            // 2. Processar fechamentos diários atômicos
+            for (String dRef : datasParaProcessar) {
+                String histId = uid + "_" + dRef + "_BANCO";
+                DocumentReference histRef = db.collection("historicoBancoHoras").document(histId);
+                DocumentSnapshot histSnap = transaction.get(histRef);
 
-                                long somaRealHistoricoMinutos = 0;
-                                long somaPositivasHistorico = 0;
-                                long somaNegativasHistorico = 0;
+                if (!histSnap.exists()) {
+                    Long sDia = saldoCalculadoPorData.get(dRef);
+                    long saldoDia = sDia != null ? sDia : 0L;
+                    String situacao = situacaoPorData.get(dRef);
+                    Long mTrab = minsTrabPorData.get(dRef);
+                    long minsTrab = mTrab != null ? mTrab : 0L;
+                    Long mAbon = minsAbonPorData.get(dRef);
+                    long minsAbon = mAbon != null ? mAbon : 0L;
+                    Long mPrev = minsPrevPorData.get(dRef);
+                    long minsPrev = mPrev != null ? mPrev : 480L;
+                    Long tTol = tolPorData.get(dRef);
+                    long tol = tTol != null ? tTol : 5L;
 
-                                if (historicoMap != null) {
-                                    for (HistoricoBancoHoras h : historicoMap.values()) {
-                                        if (h != null) {
-                                            long s = h.getMinutosSaldo();
-                                            somaRealHistoricoMinutos += s;
-                                            if (s > 0) somaPositivasHistorico += s;
-                                            else if (s < 0) somaNegativasHistorico += Math.abs(s);
-                                        }
-                                    }
-                                }
+                    Map<String, Object> histData = new HashMap<>();
+                    histData.put("id", histId);
+                    histData.put("funcionarioId", uid);
+                    histData.put("empresaId", empresaId);
+                    histData.put("dataReferencia", dRef);
+                    histData.put("minutosTrabalhados", minsTrab);
+                    histData.put("minutosAbonados", minsAbon);
+                    histData.put("minutosPrevistos", minsPrev);
+                    histData.put("cargaPrevistaMinutos", minsPrev);
+                    histData.put("toleranciaMinutos", tol);
+                    histData.put("minutosSaldo", saldoDia);
+                    histData.put("tipo", "FECHAMENTO_AUTOMATICO");
+                    histData.put("situacao", situacao);
+                    histData.put("justificativa", "Encerramento automático de jornada (" + situacao + ")");
+                    histData.put("dataLancamento", FieldValue.serverTimestamp());
+                    histData.put("criadoEm", FieldValue.serverTimestamp());
 
-                                somaRealHistoricoMinutos += incrementoSaldoTotalMinutos[0];
-                                if (incrementoPositivas[0] > 0) somaPositivasHistorico += incrementoPositivas[0];
-                                if (incrementoNegativas[0] > 0) somaNegativasHistorico += incrementoNegativas[0];
+                    transaction.set(histRef, histData);
 
-                                long saldoEsperado = saldoConsolidadoAtual + incrementoSaldoTotalMinutos[0];
-                                boolean divergenciaDetectada = (somaRealHistoricoMinutos != saldoEsperado) || (somaRealHistoricoMinutos != saldoConsolidadoAtual && !houveAlteracao[0]);
+                    deltaSaldoTotal += saldoDia;
+                    if (saldoDia > 0) {
+                        deltaPositivas += saldoDia;
+                    } else if (saldoDia < 0) {
+                        deltaNegativas += Math.abs(saldoDia);
+                    }
+                }
+            }
 
-                                if (houveAlteracao[0] || divergenciaDetectada) {
-                                    Map<String, Object> bhUp = new HashMap<>();
-                                    bhUp.put("funcionarioId", uid);
-                                    bhUp.put("empresaId", empresaId);
-                                    bhUp.put("saldoTotalMinutos", somaRealHistoricoMinutos);
-                                    bhUp.put("totalPositivasMinutos", somaPositivasHistorico);
-                                    bhUp.put("totalNegativasMinutos", somaNegativasHistorico);
-                                    bhUp.put("atualizadoEm", FieldValue.serverTimestamp());
+            if (deltaSaldoTotal != 0 || deltaPositivas != 0 || deltaNegativas != 0 || !bhSnap.exists()) {
+                Map<String, Object> bhUp = new HashMap<>();
+                bhUp.put("funcionarioId", uid);
+                bhUp.put("empresaId", empresaId);
+                bhUp.put("saldoTotalMinutos", saldoTotalAtual + deltaSaldoTotal);
+                bhUp.put("totalPositivasMinutos", totalPositivasAtual + deltaPositivas);
+                bhUp.put("totalNegativasMinutos", totalNegativasAtual + deltaNegativas);
+                bhUp.put("atualizadoEm", FieldValue.serverTimestamp());
 
-                                    Log.d("IDEMPOTENCIA_DEBUG", "Reconciliação de saldo para UID=" + uid + ": Consolidado=" + saldoConsolidadoAtual + ", Soma Real Histórico=" + somaRealHistoricoMinutos + ", Divergência Corrigida=" + divergenciaDetectada);
+                transaction.set(bhRef, bhUp, SetOptions.merge());
+            }
 
-                                    batch.set(db.collection("bancoHoras").document(uid), bhUp, com.google.firebase.firestore.SetOptions.merge());
-                                    return batch.commit();
-                                } else {
-                                    return Tasks.forResult(null);
-                                }
-                            });
-                });
+            return null;
+        }).continueWithTask(tTrans -> fecharControleExpedienteSeInativo(uid, hojeStr));
+    }
+
+    private Task<Void> fecharControleExpedienteSeInativo(String uid, String hojeStr) {
+        DocumentReference ctrlRef = db.collection("controleExpedienteAtivo").document(uid);
+        return ctrlRef.get().continueWithTask(tCtrl -> {
+            if (tCtrl.isSuccessful() && tCtrl.getResult() != null && tCtrl.getResult().exists()) {
+                String st = tCtrl.getResult().getString("estado");
+                String dRefCtrl = tCtrl.getResult().getString("dataReferencia");
+                if ("ABERTO".equalsIgnoreCase(st) && dRefCtrl != null && !hojeStr.equals(dRefCtrl.trim())) {
+                    Map<String, Object> ctrlUp = new HashMap<>();
+                    ctrlUp.put("estado", "ENCERRADO_ADMINISTRATIVAMENTE");
+                    ctrlUp.put("atualizadoEm", FieldValue.serverTimestamp());
+                    return ctrlRef.update(ctrlUp);
+                }
+            }
+            return Tasks.forResult(null);
+        });
     }
 
     private boolean isDataEmRange(String dataRef, List<Map<String, String>> ranges) {

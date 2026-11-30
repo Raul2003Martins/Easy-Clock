@@ -218,7 +218,7 @@ public class RegistroPontoActivity extends AppCompatActivity {
                 .addOnSuccessListener(ctrlDoc -> {
                     if (ctrlDoc != null && ctrlDoc.exists() && "ABERTO".equalsIgnoreCase(ctrlDoc.getString("estado"))) {
                         String dataRefAtiva = ctrlDoc.getString("dataReferencia");
-                        if (dataRefAtiva != null && !dataRefAtiva.trim().isEmpty()) {
+                        if (dataRefAtiva != null && dataRefAtiva.trim().equals(dataReferenciaHoje)) {
                             dataReferenciaAtiva = dataRefAtiva.trim();
                         } else {
                             dataReferenciaAtiva = dataReferenciaHoje;

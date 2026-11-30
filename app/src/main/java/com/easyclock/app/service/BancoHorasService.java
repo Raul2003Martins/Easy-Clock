@@ -4,7 +4,6 @@ import com.easyclock.app.model.JornadaTrabalho;
 import com.google.firebase.Timestamp;
 
 import java.util.Calendar;
-import java.util.List;
 import java.util.Locale;
 
 public class BancoHorasService {
@@ -18,42 +17,19 @@ public class BancoHorasService {
         return calcularMinutosTrabalhados(d1, d2, d3, d4);
     }
 
-    public static long calcularMinutosTrabalhados(java.util.Date dEntrada, java.util.Date dSaidaAlmoco,
-                                                  java.util.Date dRetornoAlmoco, java.util.Date dSaida) {
-        if (dEntrada == null) {
-            return 0;
+    public static long calcularMinutosTrabalhados(java.util.Date entrada, java.util.Date saidaAlmoco,
+                                                  java.util.Date retornoAlmoco, java.util.Date saida) {
+        long totalMs = 0L;
+
+        if (entrada != null && saidaAlmoco != null && saidaAlmoco.after(entrada)) {
+            totalMs += saidaAlmoco.getTime() - entrada.getTime();
         }
 
-        long totalMs = 0;
-
-        // Caso A: Todas as 4 marcações existem
-        if (dSaidaAlmoco != null && dRetornoAlmoco != null && dSaida != null) {
-            long msTurno1 = dSaidaAlmoco.after(dEntrada) ? (dSaidaAlmoco.getTime() - dEntrada.getTime()) : 0;
-            long msTurno2 = dSaida.after(dRetornoAlmoco) ? (dSaida.getTime() - dRetornoAlmoco.getTime()) : 0;
-            totalMs = msTurno1 + msTurno2;
-        }
-        // Caso B: Apenas Entrada e Saída Final (Sem intervalo de almoço registrado)
-        else if (dSaidaAlmoco == null && dRetornoAlmoco == null && dSaida != null) {
-            totalMs = dSaida.after(dEntrada) ? (dSaida.getTime() - dEntrada.getTime()) : 0;
-        }
-        // Caso C: Entrada, Saída Almoço e Saída Final (faltou a marcação de Retorno do Almoço)
-        else if (dSaidaAlmoco != null && dRetornoAlmoco == null && dSaida != null) {
-            long msTurno1 = dSaidaAlmoco.after(dEntrada) ? (dSaidaAlmoco.getTime() - dEntrada.getTime()) : 0;
-            long msTurno2 = dSaida.after(dSaidaAlmoco) ? (dSaida.getTime() - dSaidaAlmoco.getTime()) : 0;
-            totalMs = msTurno1 + msTurno2;
-        }
-        // Caso D: Entrada, Retorno do Almoço e Saída Final (faltou a marcação de Saída do Almoço)
-        else if (dSaidaAlmoco == null && dRetornoAlmoco != null && dSaida != null) {
-            long msTurno1 = dRetornoAlmoco.after(dEntrada) ? (dRetornoAlmoco.getTime() - dEntrada.getTime()) : 0;
-            long msTurno2 = dSaida.after(dRetornoAlmoco) ? (dSaida.getTime() - dRetornoAlmoco.getTime()) : 0;
-            totalMs = msTurno1 + msTurno2;
-        }
-        // Caso E: Apenas Entrada e Saída do Almoço registradas até o momento
-        else if (dSaidaAlmoco != null) {
-            totalMs = dSaidaAlmoco.after(dEntrada) ? (dSaidaAlmoco.getTime() - dEntrada.getTime()) : 0;
+        if (retornoAlmoco != null && saida != null && saida.after(retornoAlmoco)) {
+            totalMs += saida.getTime() - retornoAlmoco.getTime();
         }
 
-        return totalMs / (1000 * 60);
+        return totalMs / 60000L;
     }
 
     public static long converterCalendarParaDiaSemanaApp(int calendarDayOfWeek) {
@@ -80,44 +56,37 @@ public class BancoHorasService {
     public static boolean isDiaTrabalhoPrevisto(JornadaTrabalho jornada, Calendar calendar) {
         if (calendar == null) return false;
 
-        int calDay = calendar.get(Calendar.DAY_OF_WEEK);
-        long appDay = converterCalendarParaDiaSemanaApp(calDay);
+        long appDay = converterCalendarParaDiaSemanaApp(calendar.get(Calendar.DAY_OF_WEEK));
 
         if (jornada == null || jornada.getDiasSemana() == null || jornada.getDiasSemana().isEmpty()) {
             return appDay >= 1L && appDay <= 5L;
         }
 
-        List<Long> dias = jornada.getDiasSemana();
-        for (Long d : dias) {
-            if (d != null && (d.longValue() == appDay || d.intValue() == calDay)) {
-                return true;
-            }
-        }
-        return false;
+        return jornada.getDiasSemana().contains(appDay);
     }
 
     public static long obterMinutosPrevistosNoDia(JornadaTrabalho jornada, Calendar calendar) {
-        if (jornada == null) return 480; // 8 horas padrão
-
-        if (isDiaTrabalhoPrevisto(jornada, calendar)) {
-            return jornada.getCargaHorariaMinutos() > 0 ? jornada.getCargaHorariaMinutos() : 480;
+        if (!isDiaTrabalhoPrevisto(jornada, calendar)) {
+            return 0L; // Dia de descanso (sábado ou domingo fora da escala) -> 0 min
         }
 
-        return 0; // Dia de descanso (sábado ou domingo fora da escala) -> minutosPrevistos = 0
+        if (jornada == null) return 480L; // 8 horas padrão para segunda a sexta
+
+        return jornada.getCargaHorariaMinutos() > 0 ? jornada.getCargaHorariaMinutos() : 480L;
     }
 
     public static long calcularSaldoMinutos(long minutosTrabalhados, long minutosAbonados, long cargaPrevistaMinutos, long toleranciaMinutos) {
         long diferencaMinutos = (minutosTrabalhados + minutosAbonados) - cargaPrevistaMinutos;
 
         if (toleranciaMinutos > 0 && Math.abs(diferencaMinutos) <= toleranciaMinutos) {
-            return 0; // Dentro da margem de tolerância é considerado saldo zero
+            return 0L; // Dentro da margem de tolerância é considerado saldo zero
         }
 
         return diferencaMinutos;
     }
 
     public static long calcularSaldoMinutos(long minutosTrabalhados, long cargaPrevistaMinutos, long toleranciaMinutos) {
-        return calcularSaldoMinutos(minutosTrabalhados, 0, cargaPrevistaMinutos, toleranciaMinutos);
+        return calcularSaldoMinutos(minutosTrabalhados, 0L, cargaPrevistaMinutos, toleranciaMinutos);
     }
 
     public static String formatarMinutosParaHoraString(long totalMinutos) {

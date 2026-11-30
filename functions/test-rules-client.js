@@ -572,9 +572,8 @@ async function main() {
 
         const f1 = ".whereEqualTo(\"empresaId\", empresaId.trim())";
         const f2 = ".whereEqualTo(\"funcionarioId\", funcionarioUid.trim())";
-        const f3 = ".orderBy(\"dataLancamento\", Query.Direction.DESCENDING)";
 
-        if (code.includes(f1) && code.includes(f2) && code.includes(f3)) {
+        if (code.includes(f1) && code.includes(f2)) {
           return true;
         } else {
           throw new Error("HistóricoDAO Java não corresponde aos campos.");

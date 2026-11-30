@@ -280,14 +280,22 @@ service cloud.firestore {
         (isRhAtivo() && resource.data.empresaId == getFuncionarioData().empresaId);
 
       allow create, update: if isUsuarioAtivo() &&
-        uid == request.auth.uid &&
-        request.resource.data.funcionarioId == request.auth.uid &&
-        request.resource.data.empresaId == getFuncionarioData().empresaId &&
+        (
+          (
+            uid == request.auth.uid &&
+            request.resource.data.funcionarioId == request.auth.uid &&
+            request.resource.data.empresaId == getFuncionarioData().empresaId
+          ) ||
+          (
+            isRhAtivo() &&
+            funcionarioPertenceAEmpresaRh(uid)
+          )
+        ) &&
         request.resource.data.keys().hasOnly(['funcionarioId', 'empresaId', 'expedienteId', 'dataReferencia', 'estado', 'atualizadoEm']) &&
         (
           (
             request.resource.data.estado == "ABERTO" &&
-            (!exists(/databases/$(database)/documents/controleExpedienteAtivo/$(uid)) || resource.data.estado == "CONCLUIDO") &&
+            (!exists(/databases/$(database)/documents/controleExpedienteAtivo/$(uid)) || resource.data.estado == "CONCLUIDO" || resource.data.estado == "ENCERRADO_ADMINISTRATIVAMENTE" || resource.data.estado == "FECHADO") &&
             getAfter(/databases/$(database)/documents/expedientes/$(request.resource.data.expedienteId)).data.proximaMarcacao == "SAIDA_ALMOCO" &&
             getAfter(/databases/$(database)/documents/ponto/$(request.resource.data.expedienteId + '_ENTRADA')).data.tipoPonto == "ENTRADA"
           ) ||
@@ -304,6 +312,10 @@ service cloud.firestore {
             request.resource.data.dataReferencia == resource.data.dataReferencia &&
             getAfter(/databases/$(database)/documents/expedientes/$(resource.data.expedienteId)).data.concluido == true &&
             getAfter(/databases/$(database)/documents/ponto/$(resource.data.expedienteId + '_SAIDA')).data.tipoPonto == "SAIDA"
+          ) ||
+          (
+            (request.resource.data.estado == "ENCERRADO_ADMINISTRATIVAMENTE" || request.resource.data.estado == "FECHADO") &&
+            resource.data.estado == "ABERTO"
           )
         );
 

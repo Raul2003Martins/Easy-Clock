@@ -11,7 +11,10 @@ public class HistoricoBancoHoras {
     private String expedienteId;
     private String dataReferencia;
     private long minutosTrabalhados;
+    private long minutosAbonados;
+    private long minutosPrevistos;
     private long cargaPrevistaMinutos;
+    private long toleranciaMinutos;
     private long minutosSaldo;
     private String tipo; // AUTOMATICO_EXPEDIENTE, AJUSTE_MANUAL_RH, FECHAMENTO_AUTOMATICO
     private String situacao; // CONCLUIDO, ENCERRADA_PENDENCIA, FALTA_INTEGRAL, FERIAS, JUSTIFICADO
@@ -71,12 +74,40 @@ public class HistoricoBancoHoras {
         this.minutosTrabalhados = minutosTrabalhados;
     }
 
+    public long getMinutosAbonados() {
+        return minutosAbonados;
+    }
+
+    public void setMinutosAbonados(long minutosAbonados) {
+        this.minutosAbonados = minutosAbonados;
+    }
+
+    public long getMinutosPrevistos() {
+        return minutosPrevistos > 0 ? minutosPrevistos : cargaPrevistaMinutos;
+    }
+
+    public void setMinutosPrevistos(long minutosPrevistos) {
+        this.minutosPrevistos = minutosPrevistos;
+        this.cargaPrevistaMinutos = minutosPrevistos;
+    }
+
     public long getCargaPrevistaMinutos() {
-        return cargaPrevistaMinutos;
+        return cargaPrevistaMinutos > 0 ? cargaPrevistaMinutos : minutosPrevistos;
     }
 
     public void setCargaPrevistaMinutos(long cargaPrevistaMinutos) {
         this.cargaPrevistaMinutos = cargaPrevistaMinutos;
+        if (this.minutosPrevistos == 0) {
+            this.minutosPrevistos = cargaPrevistaMinutos;
+        }
+    }
+
+    public long getToleranciaMinutos() {
+        return toleranciaMinutos;
+    }
+
+    public void setToleranciaMinutos(long toleranciaMinutos) {
+        this.toleranciaMinutos = toleranciaMinutos;
     }
 
     public long getMinutosSaldo() {
