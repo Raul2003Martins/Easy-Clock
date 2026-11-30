@@ -109,7 +109,20 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
         // 2. Processar histórico de banco de horas (fechamentos automáticos, faltas e abonos)
         if (listaHistorico != null) {
             for (HistoricoBancoHoras h : listaHistorico) {
-                if (h == null || h.getDataReferencia() == null) continue;
+                if (h == null || h.getDataReferencia() == null || h.getDataReferencia().trim().isEmpty()) {
+                    continue;
+                }
+
+                String tipo = h.getTipo();
+                String sit = h.getSituacao();
+
+                if (!"FECHAMENTO_AUTOMATICO".equalsIgnoreCase(tipo) && !"AUTOMATICO_EXPEDIENTE".equalsIgnoreCase(tipo)) {
+                    continue;
+                }
+
+                if ("REGULARIZADO_ESCALA".equalsIgnoreCase(sit)) {
+                    continue;
+                }
 
                 String dataRef = h.getDataReferencia().trim();
                 DiaPontoSummary sum = mapa.get(dataRef);
@@ -121,10 +134,8 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
 
                 sum.saldoMinutosDia = h.getMinutosSaldo();
                 sum.isFechado = true;
-                String sit = h.getSituacao();
 
                 if ("FALTA_INTEGRAL".equalsIgnoreCase(sit)) {
-                    // Sem texto "Falta Integral" visual conforme exigência da seção 14
                     sum.statusExpediente = "";
                 } else if ("ENCERRADA_PENDENCIA".equalsIgnoreCase(sit)) {
                     sum.statusExpediente = "Encerrada com Pendência";
@@ -134,15 +145,17 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
                     sum.statusExpediente = "Férias";
                 } else if ("JUSTIFICADO".equalsIgnoreCase(sit)) {
                     sum.statusExpediente = "Ausência Justificada";
-                } else if ("REGULARIZADO_ESCALA".equalsIgnoreCase(sit)) {
-                    sum.statusExpediente = "Dia sem expediente";
                 } else if (sit != null && !sit.trim().isEmpty()) {
                     sum.statusExpediente = sit;
                 }
 
                 String saldoStr = BancoHorasService.formatarMinutosParaHoraString(h.getMinutosSaldo());
                 long prev = h.getCargaPrevistaMinutos() > 0 ? h.getCargaPrevistaMinutos() : 480;
-                sum.infoJornadaSnapshot = "Jornada prevista: 08:00 - 17:00 (" + prev + " min)\nSaldo do dia: " + saldoStr;
+                if (sum.infoJornadaSnapshot == null || sum.infoJornadaSnapshot.trim().isEmpty() || sum.infoJornadaSnapshot.contains("Sem snapshot")) {
+                    sum.infoJornadaSnapshot = "Jornada prevista: (" + prev + " min)\nSaldo do dia: " + saldoStr;
+                } else {
+                    sum.infoJornadaSnapshot = sum.infoJornadaSnapshot + "\nSaldo do dia: " + saldoStr;
+                }
             }
         }
 

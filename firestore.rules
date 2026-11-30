@@ -140,7 +140,20 @@ service cloud.firestore {
 
     // Collection: historicoBancoHoras/{historicoId}
     match /historicoBancoHoras/{historicoId} {
-      allow get, list: if isUsuarioAtivo() &&
+      allow get: if isUsuarioAtivo() &&
+        (
+          resource == null ?
+            (
+              historicoId.startsWith(request.auth.uid + "_") ||
+              isRhAtivo()
+            ) :
+            (
+              resource.data.funcionarioId == request.auth.uid ||
+              (isRhAtivo() && resource.data.empresaId == getFuncionarioData().empresaId)
+            )
+        );
+
+      allow list: if isUsuarioAtivo() &&
         (
           resource.data.funcionarioId == request.auth.uid ||
           (isRhAtivo() && resource.data.empresaId == getFuncionarioData().empresaId)
@@ -154,7 +167,7 @@ service cloud.firestore {
             (request.resource.data.tipo != "FECHAMENTO_AUTOMATICO" || !exists(/databases/$(database)/documents/historicoBancoHoras/$(historicoId))) &&
             (request.resource.data.funcionarioId == request.auth.uid || (isRhAtivo() && request.resource.data.empresaId == getFuncionarioData().empresaId)) &&
             request.resource.data.empresaId == getFuncionarioData().empresaId &&
-            (!('minutosPrevistos' in request.resource.data) || !('minutosTrabalhados' in request.resource.data) || request.resource.data.minutosPrevistos == null || request.resource.data.minutosTrabalhados == null || request.resource.data.minutosSaldo == (request.resource.data.minutosTrabalhados - request.resource.data.minutosPrevistos))
+            (!('minutosPrevistos' in request.resource.data) || !('minutosTrabalhados' in request.resource.data) || request.resource.data.minutosPrevistos == null || request.resource.data.minutosTrabalhados == null || request.resource.data.minutosSaldo == (request.resource.data.minutosTrabalhados + (('minutosAbonados' in request.resource.data && request.resource.data.minutosAbonados != null) ? request.resource.data.minutosAbonados : 0) - request.resource.data.minutosPrevistos))
           ) ||
           (
             (request.resource.data.tipo == "AJUSTE_MANUAL_RH" || request.resource.data.tipo == "AJUSTE_PONTO") &&

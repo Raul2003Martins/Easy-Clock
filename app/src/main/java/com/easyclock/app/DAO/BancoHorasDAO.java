@@ -1,14 +1,20 @@
 package com.easyclock.app.dao;
 
 import com.easyclock.app.model.BancoHoras;
+import com.easyclock.app.model.HistoricoBancoHoras;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.firestore.SetOptions;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class BancoHorasDAO {
 
@@ -63,6 +69,97 @@ public class BancoHorasDAO {
                         }
                     }
                     return lista;
+                });
+    }
+
+    /**
+     * Executa a recuperação financeira pontual do saldo de um funcionário sob solicitação direta do RH.
+     * Soma atômica e individualmente todos os documentos de historicoBancoHoras da empresa para o funcionário,
+     * compara com o saldo atual em bancoHoras e grava atômica e transacionalmente o ajuste delta necessário
+     * e o registro de auditoria administrativa.
+     */
+    public Task<Void> executarRecuperacaoSaldosInconsistentesRh(String rhUid, String empresaId, String targetUid) {
+        if (rhUid == null || empresaId == null || targetUid == null ||
+                rhUid.trim().isEmpty() || empresaId.trim().isEmpty() || targetUid.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Parâmetros inválidos para recuperação financeira."));
+        }
+
+        String uid = targetUid.trim();
+        String empId = empresaId.trim();
+
+        if (rhUid.trim().equals(uid)) {
+            return Tasks.forException(new IllegalArgumentException("O RH não tem permissão para recuperar seu próprio banco de horas."));
+        }
+
+        return db.collection("historicoBancoHoras")
+                .whereEqualTo("empresaId", empId)
+                .whereEqualTo("funcionarioId", uid)
+                .get()
+                .continueWithTask(tHist -> {
+                    if (!tHist.isSuccessful()) {
+                        return Tasks.forException(tHist.getException() != null ? tHist.getException() : new IllegalStateException("Falha ao consultar histórico de banco de horas."));
+                    }
+
+                    long sumReal = 0;
+                    long sumPos = 0;
+                    long sumNeg = 0;
+
+                    if (tHist.getResult() != null) {
+                        for (QueryDocumentSnapshot doc : tHist.getResult()) {
+                            HistoricoBancoHoras h = doc.toObject(HistoricoBancoHoras.class);
+                            long s = h.getMinutosSaldo();
+                            sumReal += s;
+                            if (s > 0) {
+                                sumPos += s;
+                            } else if (s < 0) {
+                                sumNeg += Math.abs(s);
+                            }
+                        }
+                    }
+
+                    final long finalSomaReal = sumReal;
+                    final long finalPositivas = sumPos;
+                    final long finalNegativas = sumNeg;
+
+                    return db.runTransaction(transaction -> {
+                        DocumentReference bhRef = db.collection(COLECAO).document(uid);
+                        DocumentSnapshot bhSnap = transaction.get(bhRef);
+
+                        long saldoAtualConsolidado = 0;
+                        if (bhSnap.exists()) {
+                            Long sVal = bhSnap.getLong("saldoTotalMinutos");
+                            if (sVal != null) saldoAtualConsolidado = sVal;
+                        }
+
+                        long deltaDiferenca = finalSomaReal - saldoAtualConsolidado;
+
+                        if (deltaDiferenca != 0 || !bhSnap.exists()) {
+                            Map<String, Object> bhUp = new HashMap<>();
+                            bhUp.put("funcionarioId", uid);
+                            bhUp.put("empresaId", empId);
+                            bhUp.put("saldoTotalMinutos", finalSomaReal);
+                            bhUp.put("totalPositivasMinutos", finalPositivas);
+                            bhUp.put("totalNegativasMinutos", finalNegativas);
+                            bhUp.put("atualizadoEm", FieldValue.serverTimestamp());
+
+                            DocumentReference auditRef = db.collection("auditoriaAprovacoes").document();
+                            Map<String, Object> auditData = new HashMap<>();
+                            auditData.put("id", auditRef.getId());
+                            auditData.put("rhUid", rhUid.trim());
+                            auditData.put("empresaId", empId);
+                            auditData.put("targetUid", uid);
+                            auditData.put("tipo", "RECUPERACAO_SALDO_INCONSISTENTE");
+                            auditData.put("saldoAnterior", saldoAtualConsolidado);
+                            auditData.put("saldoCorrigido", finalSomaReal);
+                            auditData.put("diferencaAplicada", deltaDiferenca);
+                            auditData.put("dataCriacao", FieldValue.serverTimestamp());
+
+                            transaction.set(auditRef, auditData);
+                            transaction.set(bhRef, bhUp, SetOptions.merge());
+                        }
+
+                        return null;
+                    });
                 });
     }
 }

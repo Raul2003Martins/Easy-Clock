@@ -265,6 +265,11 @@ public class JornadaFechamentoService {
 
         Map<String, Long> regularizacoesParaProcessar = new HashMap<>();
 
+        Map<String, Long> correcoesIncompletasParaProcessar = new HashMap<>();
+        Map<String, Long> novosSaldosIncompletos = new HashMap<>();
+        Map<String, Long> novosMinsTrabIncompletos = new HashMap<>();
+        Map<String, String> novasSituacoesIncompletas = new HashMap<>();
+
         while (iter.before(calHoje)) {
             String dataRef = sdfDataRef.format(iter.getTime());
 
@@ -285,11 +290,36 @@ public class JornadaFechamentoService {
 
             if (datasFechadasDiarias != null && datasFechadasDiarias.contains(dataRef)) {
                 HistoricoBancoHoras histExistente = mapaFechamentosDiarios.get(dataRef);
-                if (!diaPrevisto && !temPontos && histExistente != null && "FALTA_INTEGRAL".equalsIgnoreCase(histExistente.getSituacao())) {
-                    long saldoIncorreto = histExistente.getMinutosSaldo();
-                    if (saldoIncorreto < 0) {
-                        long diferencaCorrecao = Math.abs(saldoIncorreto);
-                        regularizacoesParaProcessar.put(dataRef, diferencaCorrecao);
+                if (histExistente != null) {
+                    if (!diaPrevisto && !temPontos && "FALTA_INTEGRAL".equalsIgnoreCase(histExistente.getSituacao())) {
+                        long saldoIncorreto = histExistente.getMinutosSaldo();
+                        if (saldoIncorreto < 0) {
+                            long diferencaCorrecao = Math.abs(saldoIncorreto);
+                            regularizacoesParaProcessar.put(dataRef, diferencaCorrecao);
+                        }
+                    } else if (temPontos && "FALTA_INTEGRAL".equalsIgnoreCase(histExistente.getSituacao())) {
+                        Timestamp tE = null, tSA = null, tRA = null, tS = null;
+                        for (Ponto p : pontosDoDia) {
+                            if ("ENTRADA".equalsIgnoreCase(p.getTipoPonto())) tE = p.getDataHora();
+                            else if ("SAIDA_ALMOCO".equalsIgnoreCase(p.getTipoPonto())) tSA = p.getDataHora();
+                            else if ("RETORNO_ALMOCO".equalsIgnoreCase(p.getTipoPonto())) tRA = p.getDataHora();
+                            else if ("SAIDA".equalsIgnoreCase(p.getTipoPonto())) tS = p.getDataHora();
+                        }
+
+                        long minsTrabalhados = BancoHorasService.calcularMinutosTrabalhados(tE, tSA, tRA, tS);
+                        long cargaPrevistaMinutos = BancoHorasService.obterMinutosPrevistosNoDia(jornada, iter);
+                        long tolerancia = jornada != null ? jornada.getToleranciaMinutos() : 5;
+                        long novoSaldo = BancoHorasService.calcularSaldoMinutos(minsTrabalhados, 0L, cargaPrevistaMinutos, tolerancia);
+
+                        long saldoAnterior = histExistente.getMinutosSaldo();
+                        long diferencaCorrecao = novoSaldo - saldoAnterior;
+
+                        if (diferencaCorrecao != 0) {
+                            correcoesIncompletasParaProcessar.put(dataRef, diferencaCorrecao);
+                            novosSaldosIncompletos.put(dataRef, novoSaldo);
+                            novosMinsTrabIncompletos.put(dataRef, minsTrabalhados);
+                            novasSituacoesIncompletas.put(dataRef, (tE != null && tSA != null && tRA != null && tS != null) ? "CONCLUIDO" : "ENCERRADA_PENDENCIA");
+                        }
                     }
                 }
 
@@ -353,7 +383,7 @@ public class JornadaFechamentoService {
             iter.add(Calendar.DAY_OF_YEAR, 1);
         }
 
-        if (datasParaProcessar.isEmpty() && regularizacoesParaProcessar.isEmpty()) {
+        if (datasParaProcessar.isEmpty() && regularizacoesParaProcessar.isEmpty() && correcoesIncompletasParaProcessar.isEmpty()) {
             return fecharControleExpedienteSeInativo(uid, hojeStr);
         }
 
@@ -378,7 +408,7 @@ public class JornadaFechamentoService {
             long deltaPositivas = 0;
             long deltaNegativas = 0;
 
-            // 1. Processar regularizações atômicas
+            // 1. Processar regularizações atômicas de domingo/finais de semana sem expediente
             for (Map.Entry<String, Long> entry : regularizacoesParaProcessar.entrySet()) {
                 String dRefReg = entry.getKey();
                 long diferenca = entry.getValue();
@@ -401,7 +431,38 @@ public class JornadaFechamentoService {
                 }
             }
 
-            // 2. Processar fechamentos diários atômicos
+            // 2. Processar correções de jornadas incompletas com marcações reais
+            for (Map.Entry<String, Long> entry : correcoesIncompletasParaProcessar.entrySet()) {
+                String dRefInc = entry.getKey();
+                long diferenca = entry.getValue();
+
+                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefInc + "_BANCO");
+                DocumentSnapshot histSnap = transaction.get(histRef);
+
+                if (histSnap.exists() && "FALTA_INTEGRAL".equalsIgnoreCase(histSnap.getString("situacao"))) {
+                    Long nSaldo = novosSaldosIncompletos.get(dRefInc);
+                    long novoSaldoVal = nSaldo != null ? nSaldo : 0L;
+                    Long nMins = novosMinsTrabIncompletos.get(dRefInc);
+                    long novoMinsTrabVal = nMins != null ? nMins : 0L;
+                    String novaSit = novasSituacoesIncompletas.get(dRefInc);
+                    if (novaSit == null) novaSit = "ENCERRADA_PENDENCIA";
+
+                    Map<String, Object> incUp = new HashMap<>();
+                    incUp.put("situacao", novaSit);
+                    incUp.put("minutosTrabalhados", novoMinsTrabVal);
+                    incUp.put("minutosSaldo", novoSaldoVal);
+                    incUp.put("justificativa", "Encerramento automático de jornada (" + novaSit + ")");
+                    incUp.put("atualizadoEm", FieldValue.serverTimestamp());
+
+                    transaction.update(histRef, incUp);
+                    deltaSaldoTotal += diferenca;
+                    if (diferenca > 0 && totalNegativasAtual >= diferenca) {
+                        deltaNegativas -= diferenca;
+                    }
+                }
+            }
+
+            // 3. Processar fechamentos diários atômicos para novas datas
             for (String dRef : datasParaProcessar) {
                 String histId = uid + "_" + dRef + "_BANCO";
                 DocumentReference histRef = db.collection("historicoBancoHoras").document(histId);

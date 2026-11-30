@@ -12,14 +12,28 @@ import com.easyclock.app.R;
 import com.easyclock.app.model.HistoricoBancoHoras;
 import com.easyclock.app.service.BancoHorasService;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class HistoricoBancoHorasAdapter extends RecyclerView.Adapter<HistoricoBancoHorasAdapter.ViewHolder> {
 
-    private final List<HistoricoBancoHoras> lista;
+    private final List<HistoricoBancoHoras> listaExibicao;
 
     public HistoricoBancoHorasAdapter(List<HistoricoBancoHoras> lista) {
-        this.lista = lista;
+        this.listaExibicao = new ArrayList<>();
+        if (lista != null) {
+            for (HistoricoBancoHoras h : lista) {
+                if (!deveOcultarLancamento(h)) {
+                    this.listaExibicao.add(h);
+                }
+            }
+        }
+    }
+
+    public static boolean deveOcultarLancamento(HistoricoBancoHoras historico) {
+        if (historico == null) return false;
+        return "REGULARIZADO_ESCALA".equalsIgnoreCase(historico.getSituacao())
+                && historico.getMinutosSaldo() == 0L;
     }
 
     @NonNull
@@ -31,7 +45,7 @@ public class HistoricoBancoHorasAdapter extends RecyclerView.Adapter<HistoricoBa
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        HistoricoBancoHoras item = lista.get(position);
+        HistoricoBancoHoras item = listaExibicao.get(position);
         if (item == null) return;
 
         String dataBr = HistoricoPontoAdapter.formatarDataPtBr(item.getDataReferencia());
@@ -58,12 +72,19 @@ public class HistoricoBancoHorasAdapter extends RecyclerView.Adapter<HistoricoBa
             holder.tvSaldoItemBanco.setTextColor(holder.itemView.getContext().getResources().getColor(R.color.text_secondary));
         }
 
-        holder.tvJustificativaItemBanco.setText(item.getJustificativa() != null ? item.getJustificativa() : "--");
+        String just = item.getJustificativa();
+        if (just != null) {
+            just = just.replace("(FALTA_INTEGRAL)", "")
+                       .replace("(ENCERRADA_PENDENCIA)", "")
+                       .replace("(CONCLUIDO)", "")
+                       .trim();
+        }
+        holder.tvJustificativaItemBanco.setText(just != null && !just.isEmpty() ? just : "--");
     }
 
     @Override
     public int getItemCount() {
-        return lista != null ? lista.size() : 0;
+        return listaExibicao.size();
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {

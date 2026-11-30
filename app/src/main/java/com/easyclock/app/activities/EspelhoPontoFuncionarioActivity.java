@@ -15,8 +15,10 @@ import com.easyclock.app.R;
 import com.easyclock.app.adapters.HistoricoPontoAdapter;
 import com.easyclock.app.dao.BancoHorasDAO;
 import com.easyclock.app.dao.FuncionarioDAO;
+import com.easyclock.app.dao.HistoricoBancoHorasDAO;
 import com.easyclock.app.dao.PontoDAO;
 import com.easyclock.app.service.AutenticacaoService;
+import com.easyclock.app.service.JornadaFechamentoService;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 
@@ -31,6 +33,7 @@ public class EspelhoPontoFuncionarioActivity extends AppCompatActivity {
     private AutenticacaoService autenticacaoService;
     private FuncionarioDAO funcionarioDAO;
     private BancoHorasDAO bancoHorasDAO;
+    private HistoricoBancoHorasDAO historicoBancoHorasDAO;
     private PontoDAO pontoDAO;
 
     private String rhUid;
@@ -46,6 +49,7 @@ public class EspelhoPontoFuncionarioActivity extends AppCompatActivity {
         autenticacaoService = new AutenticacaoService();
         funcionarioDAO = new FuncionarioDAO();
         bancoHorasDAO = new BancoHorasDAO();
+        historicoBancoHorasDAO = new HistoricoBancoHorasDAO();
         pontoDAO = new PontoDAO();
 
         if (getIntent() != null) {
@@ -153,14 +157,42 @@ public class EspelhoPontoFuncionarioActivity extends AppCompatActivity {
     }
 
     private void carregarDadosEspelhoPonto() {
-        if (funcionarioUid == null || funcionarioUid.trim().isEmpty()) {
+        if (funcionarioUid == null || funcionarioUid.trim().isEmpty() || rhEmpresaId == null || rhEmpresaId.trim().isEmpty()) {
             if (tvSaldoHorasValorRh != null) tvSaldoHorasValorRh.setText("Saldo indisponível");
             return;
         }
 
-        // Limpa estado anterior antes da requisição assíncrona
         if (historicoPontoAdapter != null) historicoPontoAdapter.setPontos(null);
 
+        JornadaFechamentoService fechamentoService = new JornadaFechamentoService();
+        fechamentoService.processarJornadasPendentes(rhEmpresaId, funcionarioUid)
+                .addOnCompleteListener(taskFechamento -> {
+                    atualizarSaldoConsolidado();
+
+                    pontoDAO.listarPontosPorEmpresaEFuncionario(rhEmpresaId, funcionarioUid)
+                            .addOnSuccessListener(listaPontos -> {
+                                historicoBancoHorasDAO.listarPorEmpresaEFuncionario(rhEmpresaId, funcionarioUid)
+                                        .addOnSuccessListener(listaHistorico -> {
+                                            Log.d(TAG, "Histórico do funcionário carregado via RH: " +
+                                                    (listaPontos != null ? listaPontos.size() : 0) + " pontos, " +
+                                                    (listaHistorico != null ? listaHistorico.size() : 0) + " históricos.");
+                                            if (historicoPontoAdapter != null) {
+                                                historicoPontoAdapter.setDados(listaPontos, listaHistorico);
+                                            }
+                                        })
+                                        .addOnFailureListener(e -> {
+                                            Log.e(TAG, "Erro ao carregar historicoBancoHoras do funcionário via RH: ", e);
+                                            Toast.makeText(EspelhoPontoFuncionarioActivity.this, "Erro ao carregar histórico de ponto do funcionário.", Toast.LENGTH_SHORT).show();
+                                        });
+                            })
+                            .addOnFailureListener(e -> {
+                                Log.e(TAG, "Erro ao carregar marcações de ponto do funcionário via RH: ", e);
+                                Toast.makeText(EspelhoPontoFuncionarioActivity.this, "Erro ao consultar marcações de ponto.", Toast.LENGTH_SHORT).show();
+                            });
+                });
+    }
+
+    private void atualizarSaldoConsolidado() {
         bancoHorasDAO.buscarPorFuncionario(funcionarioUid)
                 .addOnSuccessListener(bh -> {
                     if (tvSaldoHorasValorRh == null) return;
@@ -182,47 +214,12 @@ public class EspelhoPontoFuncionarioActivity extends AppCompatActivity {
                     }
                 })
                 .addOnFailureListener(e -> {
-                    Log.e(TAG, "Erro ao carregar saldo de banco de horas real do colaborador", e);
+                    Log.e(TAG, "Erro ao carregar saldo de banco de horas real do colaborador: ", e);
                     if (tvSaldoHorasValorRh != null) {
                         tvSaldoHorasValorRh.setText("Saldo indisponível");
                         tvSaldoHorasValorRh.setTextColor(Color.parseColor("#D32F2F"));
                     }
                 });
-
-        if (rhEmpresaId != null && !rhEmpresaId.trim().isEmpty()) {
-            com.easyclock.app.service.JornadaFechamentoService fechamentoService = new com.easyclock.app.service.JornadaFechamentoService();
-            fechamentoService.processarJornadasPendentes(rhEmpresaId, funcionarioUid)
-                    .addOnCompleteListener(t -> {
-                        pontoDAO.listarPontosPorEmpresaEFuncionario(rhEmpresaId, funcionarioUid)
-                                .addOnSuccessListener(listaPontos -> {
-                                    com.easyclock.app.dao.HistoricoBancoHorasDAO histDAO = new com.easyclock.app.dao.HistoricoBancoHorasDAO();
-                                    histDAO.listarPorFuncionario(funcionarioUid)
-                                            .addOnSuccessListener(historico -> {
-                                                Log.d("HISTORICO_RH_DEBUG", "RH carregou espelho para funcionarioUid=" + funcionarioUid + ": " + (listaPontos != null ? listaPontos.size() : 0) + " pontos, " + (historico != null ? historico.size() : 0) + " historicos.");
-                                                if (historicoPontoAdapter != null) {
-                                                    historicoPontoAdapter.setDados(listaPontos, historico);
-                                                }
-                                            })
-                                            .addOnFailureListener(e -> {
-                                                Log.e("HISTORICO_RH_DEBUG", "Erro ao carregar historicoBancoHoras via RH: " + e);
-                                                if (historicoPontoAdapter != null) {
-                                                    historicoPontoAdapter.setDados(listaPontos, null);
-                                                }
-                                            });
-                                })
-                                .addOnFailureListener(e -> {
-                                    Log.e(TAG, "Erro ao carregar histórico de pontos do funcionário", e);
-                                    com.easyclock.app.dao.HistoricoBancoHorasDAO histDAO = new com.easyclock.app.dao.HistoricoBancoHorasDAO();
-                                    histDAO.listarPorFuncionario(funcionarioUid)
-                                            .addOnSuccessListener(historico -> {
-                                                Log.d("HISTORICO_RH_DEBUG", "RH carregou apenas historicoBancoHoras para funcionarioUid=" + funcionarioUid + ": " + (historico != null ? historico.size() : 0) + " itens.");
-                                                if (historicoPontoAdapter != null) {
-                                                    historicoPontoAdapter.setDados(null, historico);
-                                                }
-                                            });
-                                });
-                    });
-        }
     }
 
     @Override
