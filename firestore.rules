@@ -144,7 +144,7 @@ service cloud.firestore {
         (
           resource == null ?
             (
-              historicoId.startsWith(request.auth.uid + "_") ||
+              historicoId.matches('^' + request.auth.uid + '_.*') ||
               isRhAtivo()
             ) :
             (
