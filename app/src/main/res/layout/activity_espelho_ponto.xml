@@ -49,10 +49,9 @@
                 android:id="@+id/tvSaldoHorasValor"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="+04:30"
+                android:textColor="@color/status_accepted"
                 android:textSize="20sp"
-                android:textStyle="bold"
-                android:textColor="@color/status_accepted" />
+                android:textStyle="bold" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

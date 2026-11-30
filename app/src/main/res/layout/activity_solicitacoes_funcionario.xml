@@ -13,18 +13,18 @@
         android:layout_height="?attr/actionBarSize"
         android:background="@color/surface"
         android:elevation="4dp"
+        app:layout_constraintTop_toTopOf="parent"
         app:navigationIcon="@drawable/ic_arrow_back"
-        app:title="Solicitações - Funcionário X"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:title="Solicitações - Funcionário X" />
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:fillViewport="true"
-        app:layout_constraintTop_toBottomOf="@id/toolbarSolicitacoes"
         app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/toolbarSolicitacoes">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -33,15 +33,16 @@
             android:padding="16dp">
 
             <!-- Seção 1: Histórico de Folga/Férias -->
+
             <TextView
                 android:id="@+id/tvHeaderFolga"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/historico_solicitacoes_folga"
-                android:textSize="16sp"
-                android:textStyle="bold"
+                android:layout_marginBottom="12dp"
+                android:text="Histórico de Solicitações de Férias"
                 android:textColor="@color/primary"
-                android:layout_marginBottom="12dp" />
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvSolicitacoesFolga"
@@ -56,12 +57,12 @@
                 android:id="@+id/tvHeaderAjuste"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/historico_solicitacoes_ajuste"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary"
                 android:layout_marginTop="24dp"
-                android:layout_marginBottom="12dp" />
+                android:layout_marginBottom="12dp"
+                android:text="@string/historico_solicitacoes_ajuste"
+                android:textColor="@color/primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvSolicitacoesAjuste"
