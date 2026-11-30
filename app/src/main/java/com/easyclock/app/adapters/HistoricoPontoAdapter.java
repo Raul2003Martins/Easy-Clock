@@ -135,10 +135,8 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
                 sum.saldoMinutosDia = h.getMinutosSaldo();
                 sum.isFechado = true;
 
-                if ("FALTA_INTEGRAL".equalsIgnoreCase(sit)) {
+                if ("FALTA_INTEGRAL".equalsIgnoreCase(sit) || "ENCERRADA_PENDENCIA".equalsIgnoreCase(sit)) {
                     sum.statusExpediente = "";
-                } else if ("ENCERRADA_PENDENCIA".equalsIgnoreCase(sit)) {
-                    sum.statusExpediente = "Encerrada com Pendência";
                 } else if ("CONCLUIDO".equalsIgnoreCase(sit)) {
                     sum.statusExpediente = "Concluído";
                 } else if ("FERIAS".equalsIgnoreCase(sit)) {

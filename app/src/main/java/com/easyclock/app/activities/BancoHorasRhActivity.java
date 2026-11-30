@@ -315,7 +315,7 @@ public class BancoHorasRhActivity extends AppCompatActivity {
             throw new IllegalArgumentException("Informe a quantidade de horas e minutos do ajuste.");
         }
         String str = input.trim();
-        Pattern p = Pattern.compile("^([+-])([0-9]{2,3})h([0-5][0-9])$");
+        Pattern p = Pattern.compile("^([+-])([0-9]{2,3})[hH]([0-5][0-9])$");
         Matcher m = p.matcher(str);
 
         if (!m.matches() || m.group(1) == null || m.group(2) == null || m.group(3) == null) {
