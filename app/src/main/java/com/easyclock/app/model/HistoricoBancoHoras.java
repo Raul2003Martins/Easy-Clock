@@ -13,7 +13,8 @@ public class HistoricoBancoHoras {
     private long minutosTrabalhados;
     private long cargaPrevistaMinutos;
     private long minutosSaldo;
-    private String tipo; // AUTOMATICO_EXPEDIENTE, AJUSTE_MANUAL_RH
+    private String tipo; // AUTOMATICO_EXPEDIENTE, AJUSTE_MANUAL_RH, FECHAMENTO_AUTOMATICO
+    private String situacao; // CONCLUIDO, ENCERRADA_PENDENCIA, FALTA_INTEGRAL, FERIAS, JUSTIFICADO
     private String justificativa;
     private String rhUid;
 
@@ -100,6 +101,14 @@ public class HistoricoBancoHoras {
 
     public void setJustificativa(String justificativa) {
         this.justificativa = justificativa;
+    }
+
+    public String getSituacao() {
+        return situacao;
+    }
+
+    public void setSituacao(String situacao) {
+        this.situacao = situacao;
     }
 
     public String getRhUid() {

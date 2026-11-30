@@ -34,8 +34,15 @@ public class HistoricoBancoHorasAdapter extends RecyclerView.Adapter<HistoricoBa
         HistoricoBancoHoras item = lista.get(position);
         if (item == null) return;
 
-        String titulo = "AJUSTE_MANUAL_RH".equalsIgnoreCase(item.getTipo()) ?
-                "Ajuste Manual pelo RH" : "Fechamento de Expediente (" + (item.getDataReferencia() != null ? item.getDataReferencia() : "") + ")";
+        String dataBr = HistoricoPontoAdapter.formatarDataPtBr(item.getDataReferencia());
+        String titulo;
+        if ("AJUSTE_MANUAL_RH".equalsIgnoreCase(item.getTipo())) {
+            titulo = "Ajuste Manual pelo RH";
+        } else if ("FECHAMENTO_AUTOMATICO".equalsIgnoreCase(item.getTipo())) {
+            titulo = "Encerramento de Jornada (" + dataBr + ")";
+        } else {
+            titulo = "Fechamento de Expediente (" + dataBr + ")";
+        }
 
         holder.tvTituloItemBanco.setText(titulo);
 

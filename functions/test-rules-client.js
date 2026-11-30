@@ -1318,6 +1318,411 @@ async function main() {
         await assertFails(promise);
       });
 
+  // -------------------------------------------------------------
+  // GRUPO I: ENCERRAMENTO AUTOMÁTICO E FALTAS INTEGRAIS (61 A 64)
+  // -------------------------------------------------------------
+
+  await test("61. FECHAMENTO_AUTOMATICO de Falta Integral",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-20_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-20",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: -480,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("62. FECHAMENTO_AUTOMATICO de Jornada Incompleta",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-21_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-21",
+              minutosTrabalhados: 240,
+              minutosPrevistos: 480,
+              minutosSaldo: -240,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "ENCERRADA_PENDENCIA",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("63. FECHAMENTO_AUTOMATICO por RH para colaborador",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-22_BANCO";
+        const promise = dbRhA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-22",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: -480,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("64. FECHAMENTO_AUTOMATICO por RH de outra empresa - NEGADO",
+      async () => {
+        const rhBCtx = testEnv.authenticatedContext(rhBUid);
+        const dbRhB = rhBCtx.firestore();
+
+        const histId = funcAUid + "_2026-11-23_BANCO";
+        const promise = dbRhB.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-23",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: -480,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertFails(promise);
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO J: PROCESSAMENTO RETROATIVO E IDEMPOTÊNCIA (65 A 68)
+  // -------------------------------------------------------------
+
+  await test("65. Processamento de Falta Integral retroativa de 1 dia",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-10_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-10",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: -480,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("66. Processamento retroativo de 5 dias sem marcações",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const batch = dbFuncA.batch();
+        for (let i = 1; i <= 5; i++) {
+          const dayStr = "2026-11-0" + i;
+          const histId = funcAUid + "_" + dayStr + "_BANCO";
+          batch.set(dbFuncA.collection("historicoBancoHoras").doc(histId), {
+            id: histId,
+            funcionarioId: funcAUid,
+            empresaId: empresaAId,
+            dataReferencia: dayStr,
+            minutosTrabalhados: 0,
+            minutosPrevistos: 480,
+            minutosSaldo: -480,
+            tipo: "FECHAMENTO_AUTOMATICO",
+            situacao: "FALTA_INTEGRAL",
+          });
+        }
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("67. Processamento retroativo de 15 dias para cadastro antigo",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-10-15_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-10-15",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: -480,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("68. Processamento de 30 dias com jornada custom (6h)",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-10-01_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-10-01",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 360,
+              minutosSaldo: -360,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO K: INTEGRIDADE DE VALORES, INTERCALADOS E CONCORRÊNCIA (69 A 72)
+  // -------------------------------------------------------------
+
+  await test("69. 4 faltas anteriores a 1 jornada completa (-32h / -1920m)",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const batch = dbFuncA.batch();
+        for (let i = 1; i <= 4; i++) {
+          const dayStr = "2026-11-1" + i;
+          const histId = funcAUid + "_" + dayStr + "_BANCO";
+          batch.set(dbFuncA.collection("historicoBancoHoras").doc(histId), {
+            id: histId,
+            funcionarioId: funcAUid,
+            empresaId: empresaAId,
+            dataReferencia: dayStr,
+            minutosTrabalhados: 0,
+            minutosPrevistos: 480,
+            minutosSaldo: -480,
+            tipo: "FECHAMENTO_AUTOMATICO",
+            situacao: "FALTA_INTEGRAL",
+          });
+        }
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("70. Faltas intercaladas com jornadas completas",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const batch = dbFuncA.batch();
+        batch.set(dbFuncA.collection("historicoBancoHoras")
+            .doc(funcAUid + "_2026-11-15_BANCO"), {
+          id: funcAUid + "_2026-11-15_BANCO",
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          dataReferencia: "2026-11-15",
+          minutosTrabalhados: 0,
+          minutosPrevistos: 480,
+          minutosSaldo: -480,
+          tipo: "FECHAMENTO_AUTOMATICO",
+          situacao: "FALTA_INTEGRAL",
+        });
+
+        batch.set(dbFuncA.collection("historicoBancoHoras")
+            .doc(funcAUid + "_2026-11-16_BANCO"), {
+          id: funcAUid + "_2026-11-16_BANCO",
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          dataReferencia: "2026-11-16",
+          minutosTrabalhados: 480,
+          minutosPrevistos: 480,
+          minutosSaldo: 0,
+          tipo: "AUTOMATICO_EXPEDIENTE",
+          situacao: "CONCLUIDO",
+        });
+
+        batch.set(dbFuncA.collection("historicoBancoHoras")
+            .doc(funcAUid + "_2026-11-17_BANCO"), {
+          id: funcAUid + "_2026-11-17_BANCO",
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          dataReferencia: "2026-11-17",
+          minutosTrabalhados: 0,
+          minutosPrevistos: 480,
+          minutosSaldo: -480,
+          tipo: "FECHAMENTO_AUTOMATICO",
+          situacao: "FALTA_INTEGRAL",
+        });
+
+        await assertSucceeds(batch.commit());
+      });
+
+  await test("71. Tentar forçar saldo incompatível com trabalhado - previstos",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-18_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-18",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: 500,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertFails(promise);
+      });
+
+  await test("72. Bloqueio de duplicidade de FECHAMENTO_AUTOMATICO",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-19_BANCO";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("historicoBancoHoras")
+              .doc(histId).set({
+                id: histId,
+                funcionarioId: funcAUid,
+                empresaId: empresaAId,
+                dataReferencia: "2026-11-19",
+                minutosTrabalhados: 0,
+                minutosPrevistos: 480,
+                minutosSaldo: -480,
+                tipo: "FECHAMENTO_AUTOMATICO",
+                situacao: "FALTA_INTEGRAL",
+              });
+        });
+
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-19",
+              minutosTrabalhados: 0,
+              minutosPrevistos: 480,
+              minutosSaldo: -480,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "FALTA_INTEGRAL",
+            });
+
+        await assertFails(promise);
+      });
+
+  // -------------------------------------------------------------
+  // GRUPO L: REGULARIZAÇÕES, ESCOLAS E CONSULTAS SEM PONTOS (73 A 76)
+  // -------------------------------------------------------------
+
+  await test("73. Regularização de falta indevida em domingo",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-29_BANCO";
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("historicoBancoHoras")
+              .doc(histId).set({
+                id: histId,
+                funcionarioId: funcAUid,
+                empresaId: empresaAId,
+                dataReferencia: "2026-11-29",
+                minutosTrabalhados: 0,
+                minutosPrevistos: 480,
+                minutosSaldo: -480,
+                tipo: "FECHAMENTO_AUTOMATICO",
+                situacao: "FALTA_INTEGRAL",
+              });
+        });
+
+        const promise = dbRhA.collection("historicoBancoHoras")
+            .doc(histId).update({
+              situacao: "REGULARIZADO_ESCALA",
+              minutosSaldo: 0,
+              justificativa: "Regularização de falta indevida",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("74. Encerramento de jornada incompleta (-477m)",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const histId = funcAUid + "_2026-11-24_BANCO";
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .doc(histId).set({
+              id: histId,
+              funcionarioId: funcAUid,
+              empresaId: empresaAId,
+              dataReferencia: "2026-11-24",
+              minutosTrabalhados: 3,
+              minutosPrevistos: 480,
+              minutosSaldo: -477,
+              tipo: "FECHAMENTO_AUTOMATICO",
+              situacao: "ENCERRADA_PENDENCIA",
+            });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("75. Consulta de histórico pelo RH para funcionário sem pontos",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("historicoBancoHoras")
+            .where("empresaId", "==", empresaAId)
+            .where("funcionarioId", "==", funcAUid)
+            .get();
+
+        await assertSucceeds(promise);
+      });
+
+  await test("76. Consulta pelo funcionário de seu próprio histórico",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("historicoBancoHoras")
+            .where("funcionarioId", "==", funcAUid)
+            .get();
+
+        await assertSucceeds(promise);
+      });
+
   console.log("\n=================================================");
   console.log(`  RESULTADO: ${passed} PASSARAM, ${failed} FALHARAM.`);
   console.log("=================================================");

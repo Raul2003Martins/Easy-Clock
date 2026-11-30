@@ -127,13 +127,26 @@ public class EspelhoPontoActivity extends AppCompatActivity {
     private void carregarHistoricoPontoReal() {
         if (uidFuncionario == null || uidFuncionario.trim().isEmpty()) return;
 
-        pontoDAO.listarPontosPorFuncionario(uidFuncionario)
-                .addOnSuccessListener(pontos -> {
-                    if (historicoPontoAdapter != null) {
-                        historicoPontoAdapter.setPontos(pontos);
-                    }
-                })
-                .addOnFailureListener(e -> Log.e(TAG, "Erro ao carregar histórico de ponto do funcionário", e));
+        com.easyclock.app.service.JornadaFechamentoService fechamentoService = new com.easyclock.app.service.JornadaFechamentoService();
+        fechamentoService.processarJornadasPendentes(null, uidFuncionario)
+                .addOnCompleteListener(t -> {
+                    pontoDAO.listarPontosPorFuncionario(uidFuncionario)
+                            .addOnSuccessListener(pontos -> {
+                                com.easyclock.app.dao.HistoricoBancoHorasDAO histDAO = new com.easyclock.app.dao.HistoricoBancoHorasDAO();
+                                histDAO.listarPorFuncionario(uidFuncionario)
+                                        .addOnSuccessListener(historico -> {
+                                            if (historicoPontoAdapter != null) {
+                                                historicoPontoAdapter.setDados(pontos, historico);
+                                            }
+                                        })
+                                        .addOnFailureListener(e -> {
+                                            if (historicoPontoAdapter != null) {
+                                                historicoPontoAdapter.setPontos(pontos);
+                                            }
+                                        });
+                            })
+                            .addOnFailureListener(e -> Log.e(TAG, "Erro ao carregar histórico de ponto do funcionário", e));
+                });
     }
 
     public static String formatarSaldoMinutos(long totalMinutos) {

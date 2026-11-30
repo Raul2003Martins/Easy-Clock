@@ -295,11 +295,23 @@ public class ColaboradoresActivity extends AppCompatActivity {
                     }
 
                     atualizarEmptyState(ativos.isEmpty());
+                    processarFechamentoColetivoRh(ativos);
                 })
                 .addOnFailureListener(e -> {
                     exibirLoading(false);
                     Toast.makeText(this, "Erro ao carregar funcionários: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
                 });
+    }
+
+    private void processarFechamentoColetivoRh(List<Funcionario> funcionarios) {
+        if (empresaIdRh == null || funcionarios == null || funcionarios.isEmpty()) return;
+
+        com.easyclock.app.service.JornadaFechamentoService fechamentoService = new com.easyclock.app.service.JornadaFechamentoService();
+        for (Funcionario f : funcionarios) {
+            if (f != null && f.getUid() != null && "ATIVO".equalsIgnoreCase(f.getStatus())) {
+                fechamentoService.processarJornadasPendentes(empresaIdRh, f.getUid());
+            }
+        }
     }
 
     private void carregarSolicitacoesPendentes() {

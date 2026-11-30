@@ -32,7 +32,6 @@ public class HistoricoBancoHorasDAO {
 
         return db.collection(COLECAO)
                 .whereEqualTo("funcionarioId", uid.trim())
-                .orderBy("dataLancamento", Query.Direction.DESCENDING)
                 .get()
                 .continueWith(task -> {
                     if (!task.isSuccessful()) throw task.getException();
@@ -44,6 +43,11 @@ public class HistoricoBancoHorasDAO {
                             lista.add(h);
                         }
                     }
+                    java.util.Collections.sort(lista, (h1, h2) -> {
+                        String d1 = h1.getDataReferencia() != null ? h1.getDataReferencia() : "";
+                        String d2 = h2.getDataReferencia() != null ? h2.getDataReferencia() : "";
+                        return d2.compareTo(d1);
+                    });
                     return lista;
                 });
     }
@@ -56,7 +60,6 @@ public class HistoricoBancoHorasDAO {
         return db.collection(COLECAO)
                 .whereEqualTo("empresaId", empresaId.trim())
                 .whereEqualTo("funcionarioId", funcionarioUid.trim())
-                .orderBy("dataLancamento", Query.Direction.DESCENDING)
                 .get()
                 .continueWith(task -> {
                     if (!task.isSuccessful()) throw task.getException();
@@ -68,6 +71,11 @@ public class HistoricoBancoHorasDAO {
                             lista.add(h);
                         }
                     }
+                    java.util.Collections.sort(lista, (h1, h2) -> {
+                        String d1 = h1.getDataReferencia() != null ? h1.getDataReferencia() : "";
+                        String d2 = h2.getDataReferencia() != null ? h2.getDataReferencia() : "";
+                        return d2.compareTo(d1);
+                    });
                     return lista;
                 });
     }

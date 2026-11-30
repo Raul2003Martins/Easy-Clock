@@ -144,7 +144,7 @@ public class LoginActivity extends AppCompatActivity {
                 })
                 .addOnFailureListener(e -> {
                     btnEntrar.setEnabled(true);
-                    String msg = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Falha ao realizar login.";
+                    String msg = "Email ou senha inválidos tente novamente.";
                     exibirMensagem("Falha na autenticação", msg);
                 });
     }

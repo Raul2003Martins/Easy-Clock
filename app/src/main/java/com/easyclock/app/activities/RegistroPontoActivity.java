@@ -203,7 +203,9 @@ public class RegistroPontoActivity extends AppCompatActivity {
                         tvHorariosPrevistosPonto.setText(prevStr);
                     }
 
-                    carregarPontosHoje();
+                    com.easyclock.app.service.JornadaFechamentoService fechamentoService = new com.easyclock.app.service.JornadaFechamentoService();
+                    fechamentoService.processarJornadasPendentes(empresaIdFuncionario, uidFuncionario)
+                            .addOnCompleteListener(t -> carregarPontosHoje());
                 })
                 .addOnFailureListener(e -> {
                     if (progressBarPonto != null) progressBarPonto.setVisibility(View.GONE);

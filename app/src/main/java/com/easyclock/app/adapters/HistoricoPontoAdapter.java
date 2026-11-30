@@ -10,14 +10,16 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.easyclock.app.R;
+import com.easyclock.app.model.HistoricoBancoHoras;
 import com.easyclock.app.model.Ponto;
+import com.easyclock.app.service.BancoHorasService;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-
 import java.util.Map;
 import java.util.TimeZone;
 
@@ -29,8 +31,10 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
         public String horaSaidaAlmoco = "--:--";
         public String horaRetornoAlmoco = "--:--";
         public String horaSaida = "--:--";
-        public String statusExpediente = "Em andamento";
-        public String infoJornadaSnapshot = "Sem snapshot";
+        public String statusExpediente = "";
+        public String infoJornadaSnapshot = "";
+        public long saldoMinutosDia = 0;
+        public boolean isFechado = false;
     }
 
     private final List<DiaPontoSummary> resumosDias;
@@ -39,17 +43,33 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
         this.resumosDias = new ArrayList<>();
     }
 
-    public void setPontos(List<Ponto> listaPontos) {
-        this.resumosDias.clear();
-        if (listaPontos != null && !listaPontos.isEmpty()) {
-            Map<String, DiaPontoSummary> mapa = new LinkedHashMap<>();
-            SimpleDateFormat sdfTime = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
-            sdfTime.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
+    public static String formatarDataPtBr(String dataRef) {
+        if (dataRef == null || dataRef.trim().isEmpty()) return "--/--/----";
+        try {
+            String[] parts = dataRef.trim().split("-");
+            if (parts.length == 3) {
+                return parts[2] + "/" + parts[1] + "/" + parts[0];
+            }
+        } catch (Exception ignored) {}
+        return dataRef;
+    }
 
+    public void setPontos(List<Ponto> listaPontos) {
+        setDados(listaPontos, null);
+    }
+
+    public void setDados(List<Ponto> listaPontos, List<HistoricoBancoHoras> listaHistorico) {
+        this.resumosDias.clear();
+        Map<String, DiaPontoSummary> mapa = new LinkedHashMap<>();
+        SimpleDateFormat sdfTime = new SimpleDateFormat("HH:mm", new Locale("pt", "BR"));
+        sdfTime.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
+
+        // 1. Processar pontos reais
+        if (listaPontos != null) {
             for (Ponto p : listaPontos) {
                 if (p == null || p.getDataReferencia() == null) continue;
 
-                String dataRef = p.getDataReferencia();
+                String dataRef = p.getDataReferencia().trim();
                 DiaPontoSummary sum = mapa.get(dataRef);
                 if (sum == null) {
                     sum = new DiaPontoSummary();
@@ -78,14 +98,57 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
                     Object ent = p.getJornadaSnapshot().get("entrada");
                     Object sai = p.getJornadaSnapshot().get("saida");
                     Object carga = p.getJornadaSnapshot().get("cargaHorariaMinutos");
-                    sum.infoJornadaSnapshot = String.format("Jornada Prevista: %s - %s (%s min)",
-                            ent != null ? ent : "--:--",
-                            sai != null ? sai : "--:--",
-                            carga != null ? carga : "--");
+                    sum.infoJornadaSnapshot = String.format("Jornada prevista: %s - %s (%s min)",
+                            ent != null ? ent : "08:00",
+                            sai != null ? sai : "17:00",
+                            carga != null ? carga : "480");
                 }
             }
+        }
 
-            for (DiaPontoSummary sum : mapa.values()) {
+        // 2. Processar histórico de banco de horas (fechamentos automáticos, faltas e abonos)
+        if (listaHistorico != null) {
+            for (HistoricoBancoHoras h : listaHistorico) {
+                if (h == null || h.getDataReferencia() == null) continue;
+
+                String dataRef = h.getDataReferencia().trim();
+                DiaPontoSummary sum = mapa.get(dataRef);
+                if (sum == null) {
+                    sum = new DiaPontoSummary();
+                    sum.dataReferencia = dataRef;
+                    mapa.put(dataRef, sum);
+                }
+
+                sum.saldoMinutosDia = h.getMinutosSaldo();
+                sum.isFechado = true;
+                String sit = h.getSituacao();
+
+                if ("FALTA_INTEGRAL".equalsIgnoreCase(sit)) {
+                    // Sem texto "Falta Integral" visual conforme exigência da seção 14
+                    sum.statusExpediente = "";
+                } else if ("ENCERRADA_PENDENCIA".equalsIgnoreCase(sit)) {
+                    sum.statusExpediente = "Encerrada com Pendência";
+                } else if ("CONCLUIDO".equalsIgnoreCase(sit)) {
+                    sum.statusExpediente = "Concluído";
+                } else if ("FERIAS".equalsIgnoreCase(sit)) {
+                    sum.statusExpediente = "Férias";
+                } else if ("JUSTIFICADO".equalsIgnoreCase(sit)) {
+                    sum.statusExpediente = "Ausência Justificada";
+                } else if ("REGULARIZADO_ESCALA".equalsIgnoreCase(sit)) {
+                    sum.statusExpediente = "Dia sem expediente";
+                } else if (sit != null && !sit.trim().isEmpty()) {
+                    sum.statusExpediente = sit;
+                }
+
+                String saldoStr = BancoHorasService.formatarMinutosParaHoraString(h.getMinutosSaldo());
+                long prev = h.getCargaPrevistaMinutos() > 0 ? h.getCargaPrevistaMinutos() : 480;
+                sum.infoJornadaSnapshot = "Jornada prevista: 08:00 - 17:00 (" + prev + " min)\nSaldo do dia: " + saldoStr;
+            }
+        }
+
+        // 3. Formatar status padrão para dias abertos não fechados administrativamente
+        for (DiaPontoSummary sum : mapa.values()) {
+            if (!sum.isFechado) {
                 boolean temE = !"--:--".equals(sum.horaEntrada);
                 boolean temSA = !"--:--".equals(sum.horaSaidaAlmoco);
                 boolean temRA = !"--:--".equals(sum.horaRetornoAlmoco);
@@ -93,17 +156,20 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
 
                 if (temE && temSA && temRA && temS) {
                     sum.statusExpediente = "Concluído";
-                } else if (temE && (temSA || temRA)) {
-                    sum.statusExpediente = "Em andamento";
                 } else if (temE) {
                     sum.statusExpediente = "Em andamento";
                 } else {
-                    sum.statusExpediente = "Incompleto";
+                    sum.statusExpediente = "";
                 }
-
-                resumosDias.add(sum);
             }
         }
+
+        List<String> keys = new ArrayList<>(mapa.keySet());
+        Collections.sort(keys, Collections.reverseOrder());
+        for (String k : keys) {
+            resumosDias.add(mapa.get(k));
+        }
+
         notifyDataSetChanged();
     }
 
@@ -144,15 +210,21 @@ public class HistoricoPontoAdapter extends RecyclerView.Adapter<HistoricoPontoAd
         public void bind(DiaPontoSummary sum) {
             if (sum == null) return;
 
-            tvDataHistorico.setText(sum.dataReferencia);
-            tvSituacaoHistorico.setText(sum.statusExpediente);
+            tvDataHistorico.setText(formatarDataPtBr(sum.dataReferencia));
 
-            if ("Concluído".equalsIgnoreCase(sum.statusExpediente)) {
-                tvSituacaoHistorico.setTextColor(Color.parseColor("#2E7D32"));
-            } else if ("Em andamento".equalsIgnoreCase(sum.statusExpediente)) {
-                tvSituacaoHistorico.setTextColor(Color.parseColor("#1976D2"));
+            if (sum.statusExpediente == null || sum.statusExpediente.trim().isEmpty()) {
+                tvSituacaoHistorico.setVisibility(View.GONE);
             } else {
-                tvSituacaoHistorico.setTextColor(Color.parseColor("#D32F2F"));
+                tvSituacaoHistorico.setVisibility(View.VISIBLE);
+                tvSituacaoHistorico.setText(sum.statusExpediente);
+
+                if ("Concluído".equalsIgnoreCase(sum.statusExpediente) || "Férias".equalsIgnoreCase(sum.statusExpediente) || "Ausência Justificada".equalsIgnoreCase(sum.statusExpediente) || "Dia sem expediente".equalsIgnoreCase(sum.statusExpediente)) {
+                    tvSituacaoHistorico.setTextColor(Color.parseColor("#2E7D32"));
+                } else if ("Em andamento".equalsIgnoreCase(sum.statusExpediente)) {
+                    tvSituacaoHistorico.setTextColor(Color.parseColor("#1976D2"));
+                } else {
+                    tvSituacaoHistorico.setTextColor(Color.parseColor("#D32F2F"));
+                }
             }
 
             String horariosText = String.format(Locale.getDefault(),

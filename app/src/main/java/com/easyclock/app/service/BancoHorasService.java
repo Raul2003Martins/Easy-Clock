@@ -78,12 +78,14 @@ public class BancoHorasService {
     }
 
     public static boolean isDiaTrabalhoPrevisto(JornadaTrabalho jornada, Calendar calendar) {
-        if (jornada == null || jornada.getDiasSemana() == null || jornada.getDiasSemana().isEmpty() || calendar == null) {
-            return true; // Se não houver escala específica cadastrada, considera dia normal de trabalho
-        }
+        if (calendar == null) return false;
 
         int calDay = calendar.get(Calendar.DAY_OF_WEEK);
         long appDay = converterCalendarParaDiaSemanaApp(calDay);
+
+        if (jornada == null || jornada.getDiasSemana() == null || jornada.getDiasSemana().isEmpty()) {
+            return appDay >= 1L && appDay <= 5L;
+        }
 
         List<Long> dias = jornada.getDiasSemana();
         for (Long d : dias) {

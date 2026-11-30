@@ -146,13 +146,15 @@ service cloud.firestore {
           (isRhAtivo() && resource.data.empresaId == getFuncionarioData().empresaId)
         );
 
-      allow create, update: if isUsuarioAtivo() &&
-        request.resource.data.tipo in ['AUTOMATICO_EXPEDIENTE', 'AJUSTE_MANUAL_RH', 'AJUSTE_PONTO'] &&
+      allow create: if isUsuarioAtivo() &&
+        request.resource.data.tipo in ['AUTOMATICO_EXPEDIENTE', 'AJUSTE_MANUAL_RH', 'AJUSTE_PONTO', 'FECHAMENTO_AUTOMATICO'] &&
         (
           (
-            request.resource.data.tipo == "AUTOMATICO_EXPEDIENTE" &&
-            request.resource.data.funcionarioId == request.auth.uid &&
-            request.resource.data.empresaId == getFuncionarioData().empresaId
+            (request.resource.data.tipo == "AUTOMATICO_EXPEDIENTE" || request.resource.data.tipo == "FECHAMENTO_AUTOMATICO") &&
+            (request.resource.data.tipo != "FECHAMENTO_AUTOMATICO" || !exists(/databases/$(database)/documents/historicoBancoHoras/$(historicoId))) &&
+            (request.resource.data.funcionarioId == request.auth.uid || (isRhAtivo() && request.resource.data.empresaId == getFuncionarioData().empresaId)) &&
+            request.resource.data.empresaId == getFuncionarioData().empresaId &&
+            (!('minutosPrevistos' in request.resource.data) || !('minutosTrabalhados' in request.resource.data) || request.resource.data.minutosPrevistos == null || request.resource.data.minutosTrabalhados == null || request.resource.data.minutosSaldo == (request.resource.data.minutosTrabalhados - request.resource.data.minutosPrevistos))
           ) ||
           (
             (request.resource.data.tipo == "AJUSTE_MANUAL_RH" || request.resource.data.tipo == "AJUSTE_PONTO") &&
@@ -166,6 +168,9 @@ service cloud.firestore {
             )
           )
         );
+
+      allow update: if isRhAtivo() &&
+        resource.data.empresaId == getFuncionarioData().empresaId;
 
       allow delete: if false;
     }

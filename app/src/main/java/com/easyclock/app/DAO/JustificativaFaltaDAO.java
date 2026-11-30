@@ -147,12 +147,71 @@ public class JustificativaFaltaDAO {
             return Tasks.forException(new IllegalArgumentException("Parâmetros inválidos."));
         }
 
-        Map<String, Object> updates = new HashMap<>();
-        updates.put("status", novoStatus.trim());
-        updates.put("rhUid", rhUid.trim());
-        updates.put("respostaRh", respostaRh != null ? respostaRh.trim() : "");
-        updates.put("dataResposta", FieldValue.serverTimestamp());
+        if ("APROVADO".equalsIgnoreCase(novoStatus.trim())) {
+            return buscarPorId(solicitacaoId).continueWithTask(tJust -> {
+                if (!tJust.isSuccessful() || tJust.getResult() == null) {
+                    return Tasks.forException(new IllegalArgumentException("Justificativa de falta não encontrada."));
+                }
+                JustificativaFalta j = tJust.getResult();
+                String uid = j.getFuncionarioId();
+                String dataFalta = j.getDataFalta();
+                String empresaId = j.getEmpresaId();
 
-        return db.collection(COLECAO).document(solicitacaoId.trim()).update(updates);
+                String histId = uid + "_" + dataFalta + "_BANCO";
+                return db.collection("historicoBancoHoras").document(histId).get()
+                        .continueWithTask(tHist -> {
+                            long saldoAnterior = -480;
+                            if (tHist.isSuccessful() && tHist.getResult() != null && tHist.getResult().exists()) {
+                                Long sVal = tHist.getResult().getLong("minutosSaldo");
+                                if (sVal != null) saldoAnterior = sVal;
+                            }
+
+                            long novoSaldo = 0;
+                            long diferencaSaldo = novoSaldo - saldoAnterior;
+
+                            com.google.firebase.firestore.WriteBatch batch = db.batch();
+
+                            DocumentReference docJust = db.collection(COLECAO).document(solicitacaoId.trim());
+                            Map<String, Object> updates = new HashMap<>();
+                            updates.put("status", "APROVADO");
+                            updates.put("rhUid", rhUid.trim());
+                            updates.put("respostaRh", respostaRh != null ? respostaRh.trim() : "Aprovado pelo RH.");
+                            updates.put("dataResposta", FieldValue.serverTimestamp());
+                            batch.update(docJust, updates);
+
+                            DocumentReference docHist = db.collection("historicoBancoHoras").document(histId);
+                            Map<String, Object> histUp = new HashMap<>();
+                            histUp.put("id", histId);
+                            histUp.put("funcionarioId", uid);
+                            histUp.put("empresaId", empresaId);
+                            histUp.put("dataReferencia", dataFalta);
+                            histUp.put("minutosSaldo", novoSaldo);
+                            histUp.put("situacao", "JUSTIFICADO");
+                            histUp.put("justificativa", "Falta justificada e abonada pelo RH");
+                            histUp.put("atualizadoEm", FieldValue.serverTimestamp());
+                            batch.set(docHist, histUp, com.google.firebase.firestore.SetOptions.merge());
+
+                            if (diferencaSaldo != 0) {
+                                DocumentReference docBanco = db.collection("bancoHoras").document(uid);
+                                Map<String, Object> bhUp = new HashMap<>();
+                                bhUp.put("funcionarioId", uid);
+                                bhUp.put("empresaId", empresaId);
+                                bhUp.put("saldoTotalMinutos", FieldValue.increment(diferencaSaldo));
+                                bhUp.put("atualizadoEm", FieldValue.serverTimestamp());
+                                batch.set(docBanco, bhUp, com.google.firebase.firestore.SetOptions.merge());
+                            }
+
+                            return batch.commit();
+                        });
+            });
+        } else {
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("status", novoStatus.trim());
+            updates.put("rhUid", rhUid.trim());
+            updates.put("respostaRh", respostaRh != null ? respostaRh.trim() : "");
+            updates.put("dataResposta", FieldValue.serverTimestamp());
+
+            return db.collection(COLECAO).document(solicitacaoId.trim()).update(updates);
+        }
     }
 }

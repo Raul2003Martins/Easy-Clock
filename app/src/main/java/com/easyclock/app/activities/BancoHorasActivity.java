@@ -25,8 +25,6 @@ public class BancoHorasActivity extends AppCompatActivity {
 
     private ProgressBar progressBarBancoHoras;
     private TextView tvSaldoAtualConsolidado;
-    private TextView tvTotalPositivas;
-    private TextView tvTotalNegativas;
     private RecyclerView rvHistoricoBancoHoras;
 
     private AutenticacaoService autenticacaoService;
@@ -56,8 +54,6 @@ public class BancoHorasActivity extends AppCompatActivity {
 
         progressBarBancoHoras = findViewById(R.id.progressBarBancoHoras);
         tvSaldoAtualConsolidado = findViewById(R.id.tvSaldoAtualConsolidado);
-        tvTotalPositivas = findViewById(R.id.tvTotalPositivas);
-        tvTotalNegativas = findViewById(R.id.tvTotalNegativas);
         rvHistoricoBancoHoras = findViewById(R.id.rvHistoricoBancoHoras);
 
         if (rvHistoricoBancoHoras != null) {
@@ -79,8 +75,6 @@ public class BancoHorasActivity extends AppCompatActivity {
                 .addOnSuccessListener(bh -> {
                     if (bh != null) {
                         long saldo = bh.getSaldoTotalMinutos();
-                        long pos = bh.getTotalPositivasMinutos();
-                        long neg = bh.getTotalNegativasMinutos();
 
                         if (tvSaldoAtualConsolidado != null) {
                             tvSaldoAtualConsolidado.setText(BancoHorasService.formatarMinutosParaHoraString(saldo));
@@ -91,14 +85,6 @@ public class BancoHorasActivity extends AppCompatActivity {
                             } else {
                                 tvSaldoAtualConsolidado.setTextColor(getResources().getColor(R.color.text_secondary));
                             }
-                        }
-
-                        if (tvTotalPositivas != null) {
-                            tvTotalPositivas.setText("+" + BancoHorasService.formatarMinutosParaHoraString(pos).replace("+", "").replace("-", ""));
-                        }
-
-                        if (tvTotalNegativas != null) {
-                            tvTotalNegativas.setText("-" + BancoHorasService.formatarMinutosParaHoraString(neg).replace("+", "").replace("-", ""));
                         }
                     }
 

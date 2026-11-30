@@ -190,20 +190,37 @@ public class EspelhoPontoFuncionarioActivity extends AppCompatActivity {
                 });
 
         if (rhEmpresaId != null && !rhEmpresaId.trim().isEmpty()) {
-            pontoDAO.listarPontosPorEmpresaEFuncionario(rhEmpresaId, funcionarioUid)
-                    .addOnSuccessListener(listaPontos -> {
-                        if (historicoPontoAdapter != null) {
-                            if (listaPontos == null || listaPontos.isEmpty()) {
-                                historicoPontoAdapter.setPontos(null);
-                                Toast.makeText(this, "Nenhuma marcação de ponto encontrada para este funcionário.", Toast.LENGTH_SHORT).show();
-                            } else {
-                                historicoPontoAdapter.setPontos(listaPontos);
-                            }
-                        }
-                    })
-                    .addOnFailureListener(e -> {
-                        Log.e(TAG, "Erro ao carregar histórico de pontos do funcionário", e);
-                        Toast.makeText(this, "Erro ao carregar marcações de ponto: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+            com.easyclock.app.service.JornadaFechamentoService fechamentoService = new com.easyclock.app.service.JornadaFechamentoService();
+            fechamentoService.processarJornadasPendentes(rhEmpresaId, funcionarioUid)
+                    .addOnCompleteListener(t -> {
+                        pontoDAO.listarPontosPorEmpresaEFuncionario(rhEmpresaId, funcionarioUid)
+                                .addOnSuccessListener(listaPontos -> {
+                                    com.easyclock.app.dao.HistoricoBancoHorasDAO histDAO = new com.easyclock.app.dao.HistoricoBancoHorasDAO();
+                                    histDAO.listarPorFuncionario(funcionarioUid)
+                                            .addOnSuccessListener(historico -> {
+                                                Log.d("HISTORICO_RH_DEBUG", "RH carregou espelho para funcionarioUid=" + funcionarioUid + ": " + (listaPontos != null ? listaPontos.size() : 0) + " pontos, " + (historico != null ? historico.size() : 0) + " historicos.");
+                                                if (historicoPontoAdapter != null) {
+                                                    historicoPontoAdapter.setDados(listaPontos, historico);
+                                                }
+                                            })
+                                            .addOnFailureListener(e -> {
+                                                Log.e("HISTORICO_RH_DEBUG", "Erro ao carregar historicoBancoHoras via RH: " + e);
+                                                if (historicoPontoAdapter != null) {
+                                                    historicoPontoAdapter.setDados(listaPontos, null);
+                                                }
+                                            });
+                                })
+                                .addOnFailureListener(e -> {
+                                    Log.e(TAG, "Erro ao carregar histórico de pontos do funcionário", e);
+                                    com.easyclock.app.dao.HistoricoBancoHorasDAO histDAO = new com.easyclock.app.dao.HistoricoBancoHorasDAO();
+                                    histDAO.listarPorFuncionario(funcionarioUid)
+                                            .addOnSuccessListener(historico -> {
+                                                Log.d("HISTORICO_RH_DEBUG", "RH carregou apenas historicoBancoHoras para funcionarioUid=" + funcionarioUid + ": " + (historico != null ? historico.size() : 0) + " itens.");
+                                                if (historicoPontoAdapter != null) {
+                                                    historicoPontoAdapter.setDados(null, historico);
+                                                }
+                                            });
+                                });
                     });
         }
     }
