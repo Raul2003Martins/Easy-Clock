@@ -10,6 +10,7 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.google.firebase.firestore.SetOptions;
+import com.google.firebase.firestore.Source;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,11 +75,16 @@ public class BancoHorasDAO {
 
     /**
      * Executa a recuperação financeira pontual do saldo de um funcionário sob solicitação direta do RH.
-     * Soma atômica e individualmente todos os documentos de historicoBancoHoras da empresa para o funcionário,
-     * compara com o saldo atual em bancoHoras e grava atômica e transacionalmente o ajuste delta necessário
-     * e o registro de auditoria administrativa.
+     * Consulta obrigatoriamente diretamente no SERVIDOR (Source.SERVER), soma atômica e individualmente
+     * todos os documentos de historicoBancoHoras da empresa para o funcionário,
+     * e valida rigorosamente a versaoFinanceira na transação para evitar alterações concorrentes.
      */
-    public Task<Void> executarRecuperacaoSaldosInconsistentesRh(String rhUid, String empresaId, String targetUid) {
+    public Task<Void> executarRecuperacaoSaldosInconsistentesRh(
+            String rhUid,
+            String empresaId,
+            String targetUid,
+            long versaoAnteriorEsperada) {
+
         if (rhUid == null || empresaId == null || targetUid == null ||
                 rhUid.trim().isEmpty() || empresaId.trim().isEmpty() || targetUid.trim().isEmpty()) {
             return Tasks.forException(new IllegalArgumentException("Parâmetros inválidos para recuperação financeira."));
@@ -94,26 +100,30 @@ public class BancoHorasDAO {
         return db.collection("historicoBancoHoras")
                 .whereEqualTo("empresaId", empId)
                 .whereEqualTo("funcionarioId", uid)
-                .get()
+                .get(Source.SERVER)
                 .continueWithTask(tHist -> {
                     if (!tHist.isSuccessful()) {
-                        return Tasks.forException(tHist.getException() != null ? tHist.getException() : new IllegalStateException("Falha ao consultar histórico de banco de horas."));
+                        return Tasks.forException(tHist.getException() != null
+                                ? tHist.getException()
+                                : new IllegalStateException("Falha ao consultar histórico do servidor."));
+                    }
+
+                    if (tHist.getResult() == null || tHist.getResult().isEmpty()) {
+                        return Tasks.forException(new IllegalStateException("Histórico de banco de horas não encontrado no servidor. Recuperação cancelada para evitar perda de dados."));
                     }
 
                     long sumReal = 0;
                     long sumPos = 0;
                     long sumNeg = 0;
 
-                    if (tHist.getResult() != null) {
-                        for (QueryDocumentSnapshot doc : tHist.getResult()) {
-                            HistoricoBancoHoras h = doc.toObject(HistoricoBancoHoras.class);
-                            long s = h.getMinutosSaldo();
-                            sumReal += s;
-                            if (s > 0) {
-                                sumPos += s;
-                            } else if (s < 0) {
-                                sumNeg += Math.abs(s);
-                            }
+                    for (QueryDocumentSnapshot doc : tHist.getResult()) {
+                        HistoricoBancoHoras h = doc.toObject(HistoricoBancoHoras.class);
+                        long s = h.getMinutosSaldo();
+                        sumReal += s;
+                        if (s > 0) {
+                            sumPos += s;
+                        } else if (s < 0) {
+                            sumNeg += Math.abs(s);
                         }
                     }
 
@@ -126,9 +136,18 @@ public class BancoHorasDAO {
                         DocumentSnapshot bhSnap = transaction.get(bhRef);
 
                         long saldoAtualConsolidado = 0;
+                        long versaoAtualNaTransacao = 0;
+
                         if (bhSnap.exists()) {
                             Long sVal = bhSnap.getLong("saldoTotalMinutos");
                             if (sVal != null) saldoAtualConsolidado = sVal;
+
+                            Long vVal = bhSnap.getLong("versaoFinanceira");
+                            if (vVal != null) versaoAtualNaTransacao = vVal;
+                        }
+
+                        if (versaoAtualNaTransacao != versaoAnteriorEsperada) {
+                            throw new IllegalStateException("O banco de horas do colaborador foi alterado por outra operação. Por favor, realize um novo diagnóstico.");
                         }
 
                         long deltaDiferenca = finalSomaReal - saldoAtualConsolidado;
@@ -140,6 +159,7 @@ public class BancoHorasDAO {
                             bhUp.put("saldoTotalMinutos", finalSomaReal);
                             bhUp.put("totalPositivasMinutos", finalPositivas);
                             bhUp.put("totalNegativasMinutos", finalNegativas);
+                            bhUp.put("versaoFinanceira", versaoAtualNaTransacao + 1L);
                             bhUp.put("atualizadoEm", FieldValue.serverTimestamp());
 
                             DocumentReference auditRef = db.collection("auditoriaAprovacoes").document();
@@ -152,6 +172,8 @@ public class BancoHorasDAO {
                             auditData.put("saldoAnterior", saldoAtualConsolidado);
                             auditData.put("saldoCorrigido", finalSomaReal);
                             auditData.put("diferencaAplicada", deltaDiferenca);
+                            auditData.put("versaoAnterior", versaoAtualNaTransacao);
+                            auditData.put("novaVersao", versaoAtualNaTransacao + 1L);
                             auditData.put("dataCriacao", FieldValue.serverTimestamp());
 
                             transaction.set(auditRef, auditData);

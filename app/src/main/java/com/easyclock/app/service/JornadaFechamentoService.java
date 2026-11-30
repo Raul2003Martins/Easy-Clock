@@ -217,7 +217,6 @@ public class JornadaFechamentoService {
         sdfDataRef.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
 
         Date agora = new Date();
-        String hojeStr = sdfDataRef.format(agora);
 
         Calendar calStart = Calendar.getInstance(TimeZone.getTimeZone("America/Sao_Paulo"));
         if (func != null && func.getDataAdmissao() != null) {
@@ -384,13 +383,35 @@ public class JornadaFechamentoService {
         }
 
         if (datasParaProcessar.isEmpty() && regularizacoesParaProcessar.isEmpty() && correcoesIncompletasParaProcessar.isEmpty()) {
-            return fecharControleExpedienteSeInativo(uid, hojeStr);
+            return fecharControleExpedienteSeInativo(uid, horCutoff, minCutoff);
         }
+
+        final int finalHorCutoff = horCutoff;
+        final int finalMinCutoff = minCutoff;
 
         return db.runTransaction(transaction -> {
             DocumentReference bhRef = db.collection("bancoHoras").document(uid);
             DocumentSnapshot bhSnap = transaction.get(bhRef);
 
+            Map<String, DocumentSnapshot> regSnaps = new HashMap<>();
+            for (String dRefReg : regularizacoesParaProcessar.keySet()) {
+                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefReg + "_BANCO");
+                regSnaps.put(dRefReg, transaction.get(histRef));
+            }
+
+            Map<String, DocumentSnapshot> incSnaps = new HashMap<>();
+            for (String dRefInc : correcoesIncompletasParaProcessar.keySet()) {
+                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefInc + "_BANCO");
+                incSnaps.put(dRefInc, transaction.get(histRef));
+            }
+
+            Map<String, DocumentSnapshot> newSnaps = new HashMap<>();
+            for (String dRef : datasParaProcessar) {
+                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRef + "_BANCO");
+                newSnaps.put(dRef, transaction.get(histRef));
+            }
+
+            // TODAS AS LEITURAS FORAM CONCLUÍDAS! INICIANDO LÓGICA E GRAVAÇÕES:
             long saldoTotalAtual = 0;
             long totalPositivasAtual = 0;
             long totalNegativasAtual = 0;
@@ -412,11 +433,10 @@ public class JornadaFechamentoService {
             for (Map.Entry<String, Long> entry : regularizacoesParaProcessar.entrySet()) {
                 String dRefReg = entry.getKey();
                 long diferenca = entry.getValue();
+                DocumentSnapshot histSnap = regSnaps.get(dRefReg);
 
-                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefReg + "_BANCO");
-                DocumentSnapshot histSnap = transaction.get(histRef);
-
-                if (histSnap.exists() && "FALTA_INTEGRAL".equalsIgnoreCase(histSnap.getString("situacao"))) {
+                if (histSnap != null && histSnap.exists() && "FALTA_INTEGRAL".equalsIgnoreCase(histSnap.getString("situacao"))) {
+                    DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefReg + "_BANCO");
                     Map<String, Object> regUp = new HashMap<>();
                     regUp.put("situacao", "REGULARIZADO_ESCALA");
                     regUp.put("minutosSaldo", 0L);
@@ -435,11 +455,10 @@ public class JornadaFechamentoService {
             for (Map.Entry<String, Long> entry : correcoesIncompletasParaProcessar.entrySet()) {
                 String dRefInc = entry.getKey();
                 long diferenca = entry.getValue();
+                DocumentSnapshot histSnap = incSnaps.get(dRefInc);
 
-                DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefInc + "_BANCO");
-                DocumentSnapshot histSnap = transaction.get(histRef);
-
-                if (histSnap.exists() && "FALTA_INTEGRAL".equalsIgnoreCase(histSnap.getString("situacao"))) {
+                if (histSnap != null && histSnap.exists() && "FALTA_INTEGRAL".equalsIgnoreCase(histSnap.getString("situacao"))) {
+                    DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRefInc + "_BANCO");
                     Long nSaldo = novosSaldosIncompletos.get(dRefInc);
                     long novoSaldoVal = nSaldo != null ? nSaldo : 0L;
                     Long nMins = novosMinsTrabIncompletos.get(dRefInc);
@@ -464,11 +483,9 @@ public class JornadaFechamentoService {
 
             // 3. Processar fechamentos diários atômicos para novas datas
             for (String dRef : datasParaProcessar) {
-                String histId = uid + "_" + dRef + "_BANCO";
-                DocumentReference histRef = db.collection("historicoBancoHoras").document(histId);
-                DocumentSnapshot histSnap = transaction.get(histRef);
-
-                if (!histSnap.exists()) {
+                DocumentSnapshot histSnap = newSnaps.get(dRef);
+                if (histSnap == null || !histSnap.exists()) {
+                    DocumentReference histRef = db.collection("historicoBancoHoras").document(uid + "_" + dRef + "_BANCO");
                     Long sDia = saldoCalculadoPorData.get(dRef);
                     long saldoDia = sDia != null ? sDia : 0L;
                     String situacao = situacaoPorData.get(dRef);
@@ -482,7 +499,7 @@ public class JornadaFechamentoService {
                     long tol = tTol != null ? tTol : 5L;
 
                     Map<String, Object> histData = new HashMap<>();
-                    histData.put("id", histId);
+                    histData.put("id", uid + "_" + dRef + "_BANCO");
                     histData.put("funcionarioId", uid);
                     histData.put("empresaId", empresaId);
                     histData.put("dataReferencia", dRef);
@@ -522,20 +539,49 @@ public class JornadaFechamentoService {
             }
 
             return null;
-        }).continueWithTask(tTrans -> fecharControleExpedienteSeInativo(uid, hojeStr));
+        }).continueWithTask(tTrans -> {
+            if (!tTrans.isSuccessful()) {
+                Exception e = tTrans.getException();
+                Log.e(TAG, "Falha na transação de fechamento de jornada: ", e);
+                return Tasks.forException(e != null ? e : new IllegalStateException("Falha no fechamento transacional da jornada."));
+            }
+            return fecharControleExpedienteSeInativo(uid, finalHorCutoff, finalMinCutoff);
+        });
     }
 
-    private Task<Void> fecharControleExpedienteSeInativo(String uid, String hojeStr) {
+    private Task<Void> fecharControleExpedienteSeInativo(String uid, int horCutoff, int minCutoff) {
         DocumentReference ctrlRef = db.collection("controleExpedienteAtivo").document(uid);
         return ctrlRef.get().continueWithTask(tCtrl -> {
             if (tCtrl.isSuccessful() && tCtrl.getResult() != null && tCtrl.getResult().exists()) {
-                String st = tCtrl.getResult().getString("estado");
-                String dRefCtrl = tCtrl.getResult().getString("dataReferencia");
-                if ("ABERTO".equalsIgnoreCase(st) && dRefCtrl != null && !hojeStr.equals(dRefCtrl.trim())) {
-                    Map<String, Object> ctrlUp = new HashMap<>();
-                    ctrlUp.put("estado", "ENCERRADO_ADMINISTRATIVAMENTE");
-                    ctrlUp.put("atualizadoEm", FieldValue.serverTimestamp());
-                    return ctrlRef.update(ctrlUp);
+                DocumentSnapshot doc = tCtrl.getResult();
+                String st = doc.getString("estado");
+                String dRefCtrl = doc.getString("dataReferencia");
+
+                if ("ABERTO".equalsIgnoreCase(st) && dRefCtrl != null) {
+                    try {
+                        SimpleDateFormat sdfDataRef = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                        sdfDataRef.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));
+                        Date dateCtrl = sdfDataRef.parse(dRefCtrl.trim());
+
+                        if (dateCtrl != null) {
+                            Calendar calCutoff = Calendar.getInstance(TimeZone.getTimeZone("America/Sao_Paulo"));
+                            calCutoff.setTime(dateCtrl);
+                            calCutoff.add(Calendar.DAY_OF_YEAR, 1);
+                            calCutoff.set(Calendar.HOUR_OF_DAY, horCutoff);
+                            calCutoff.set(Calendar.MINUTE, minCutoff);
+                            calCutoff.set(Calendar.SECOND, 0);
+
+                            Date agora = new Date();
+                            if (agora.after(calCutoff.getTime())) {
+                                Map<String, Object> ctrlUp = new HashMap<>();
+                                ctrlUp.put("estado", "ENCERRADO_ADMINISTRATIVAMENTE");
+                                ctrlUp.put("atualizadoEm", FieldValue.serverTimestamp());
+                                return ctrlRef.update(ctrlUp);
+                            }
+                        }
+                    } catch (Exception e) {
+                        Log.e(TAG, "Erro ao validar cutoff do controleExpedienteAtivo: ", e);
+                    }
                 }
             }
             return Tasks.forResult(null);

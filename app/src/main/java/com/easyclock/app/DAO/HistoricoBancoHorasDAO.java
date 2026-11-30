@@ -115,6 +115,7 @@ public class HistoricoBancoHorasDAO {
         sumarioUpdate.put("funcionarioId", uid);
         sumarioUpdate.put("empresaId", empId);
         sumarioUpdate.put("saldoTotalMinutos", FieldValue.increment(minutosAjuste));
+        sumarioUpdate.put("versaoFinanceira", FieldValue.increment(1L));
         if (minutosAjuste > 0) {
             sumarioUpdate.put("totalPositivasMinutos", FieldValue.increment(minutosAjuste));
         } else if (minutosAjuste < 0) {

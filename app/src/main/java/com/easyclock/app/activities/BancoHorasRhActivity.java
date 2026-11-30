@@ -21,6 +21,7 @@ import com.easyclock.app.dao.BancoHorasDAO;
 import com.easyclock.app.dao.FuncionarioDAO;
 import com.easyclock.app.dao.HistoricoBancoHorasDAO;
 import com.easyclock.app.model.Funcionario;
+import com.easyclock.app.model.HistoricoBancoHoras;
 import com.easyclock.app.service.AutenticacaoService;
 import com.easyclock.app.service.BancoHorasService;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -90,6 +91,10 @@ public class BancoHorasRhActivity extends AppCompatActivity {
 
         if (btnAjustarSaldoRh != null) {
             btnAjustarSaldoRh.setOnClickListener(v -> exibirDialogoAjusteManual());
+            btnAjustarSaldoRh.setOnLongClickListener(v -> {
+                verificarERecuperarSaldoInconsistente();
+                return true;
+            });
         }
     }
 
@@ -202,6 +207,101 @@ public class BancoHorasRhActivity extends AppCompatActivity {
                     Log.e("BancoHorasRhActivity", "Erro ao carregar lançamentos para empresa " + empresaIdRh + " e UID " + fUid, e);
                     if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
                     Toast.makeText(this, "Erro ao carregar lançamentos do colaborador.", Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    private void verificarERecuperarSaldoInconsistente() {
+        if (funcionarioSelecionado == null || targetFuncionarioUid == null) return;
+
+        if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
+
+        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                .collection("bancoHoras")
+                .document(targetFuncionarioUid)
+                .get(com.google.firebase.firestore.Source.SERVER)
+                .addOnSuccessListener(bhSnap -> {
+                    long saldoAtualConsolidado = 0;
+                    long versaoAnteriorEsperada = 0;
+
+                    if (bhSnap.exists()) {
+                        Long sVal = bhSnap.getLong("saldoTotalMinutos");
+                        if (sVal != null) saldoAtualConsolidado = sVal;
+                        Long vVal = bhSnap.getLong("versaoFinanceira");
+                        if (vVal != null) versaoAnteriorEsperada = vVal;
+                    }
+
+                    final long finalSaldoAtual = saldoAtualConsolidado;
+                    final long finalVersaoEsperada = versaoAnteriorEsperada;
+
+                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection("historicoBancoHoras")
+                            .whereEqualTo("empresaId", empresaIdRh)
+                            .whereEqualTo("funcionarioId", targetFuncionarioUid)
+                            .get(com.google.firebase.firestore.Source.SERVER)
+                            .addOnSuccessListener(histQuery -> {
+                                if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
+
+                                long somaRealHistorico = 0;
+                                if (histQuery != null && !histQuery.isEmpty()) {
+                                    for (com.google.firebase.firestore.QueryDocumentSnapshot doc : histQuery) {
+                                        HistoricoBancoHoras h = doc.toObject(HistoricoBancoHoras.class);
+                                        if (h != null) {
+                                            somaRealHistorico += h.getMinutosSaldo();
+                                        }
+                                    }
+                                }
+
+                                final long finalSoma = somaRealHistorico;
+                                long diferenca = finalSoma - finalSaldoAtual;
+
+                                if (diferenca == 0) {
+                                    new AlertDialog.Builder(this)
+                                            .setTitle("Diagnóstico de Saldo")
+                                            .setMessage("O saldo consolidado de " + funcionarioSelecionado.getNome() + " (" +
+                                                    BancoHorasService.formatarMinutosParaHoraString(finalSaldoAtual) +
+                                                    ") já está 100% consistente com a soma de seu histórico.")
+                                            .setPositiveButton("OK", null)
+                                            .show();
+                                } else {
+                                    String msg = String.format(java.util.Locale.getDefault(), "Diagnóstico Financeiro do Servidor:\nColaborador: %s\n\n" +
+                                                    "• Saldo Consolidado Atual: %s\n" +
+                                                    "• Saldo Correto pelo Histórico: %s\n" +
+                                                    "• Ajuste Delta de Recuperação: %s\n" +
+                                                    "• Versão Financeira do Servidor: v%d\n\n" +
+                                                    "Deseja aplicar a recuperação atômica transacional?",
+                                            funcionarioSelecionado.getNome(),
+                                            BancoHorasService.formatarMinutosParaHoraString(finalSaldoAtual),
+                                            BancoHorasService.formatarMinutosParaHoraString(finalSoma),
+                                            BancoHorasService.formatarMinutosParaHoraString(diferenca),
+                                            finalVersaoEsperada);
+
+                                    new AlertDialog.Builder(this)
+                                            .setTitle("Recuperação Administrativa de Saldo")
+                                            .setMessage(msg)
+                                            .setPositiveButton("EXECUTAR RECUPERAÇÃO", (dialog, which) -> {
+                                                if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.VISIBLE);
+                                                bancoHorasDAO.executarRecuperacaoSaldosInconsistentesRh(rhUid, empresaIdRh, targetFuncionarioUid, finalVersaoEsperada)
+                                                        .addOnSuccessListener(v -> {
+                                                            Toast.makeText(this, "Saldo recuperado com sucesso!", Toast.LENGTH_SHORT).show();
+                                                            carregarDadosBancoDoFuncionario();
+                                                        })
+                                                        .addOnFailureListener(e -> {
+                                                            if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
+                                                            Toast.makeText(this, "Falha na recuperação: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                                                        });
+                                            })
+                                            .setNegativeButton("CANCELAR", null)
+                                            .show();
+                                }
+                            })
+                            .addOnFailureListener(e -> {
+                                if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
+                                Toast.makeText(this, "Erro ao consultar histórico do servidor.", Toast.LENGTH_SHORT).show();
+                            });
+                })
+                .addOnFailureListener(e -> {
+                    if (progressBarBancoHorasRh != null) progressBarBancoHorasRh.setVisibility(View.GONE);
+                    Toast.makeText(this, "Erro ao consultar saldo consolidado do servidor.", Toast.LENGTH_SHORT).show();
                 });
     }
 
