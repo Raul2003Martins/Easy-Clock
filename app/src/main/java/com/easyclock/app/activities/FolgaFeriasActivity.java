@@ -48,6 +48,15 @@ public class FolgaFeriasActivity extends AppCompatActivity {
     private String empresaIdFuncionario;
     private String nomeFuncionario;
 
+    private TextView tvResumoPeriodoAquisitivo;
+    private TextView tvResumoDetalhesSaldoFerias;
+
+    private int direitoTotalDias = 30;
+    private int diasAprovadosVal = 0;
+    private int diasVendidosVal = 0;
+    private int diasReservadosVal = 0;
+    private int diasDisponiveisVal = 30;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -72,6 +81,9 @@ public class FolgaFeriasActivity extends AppCompatActivity {
         rvHistoricoFerias = findViewById(R.id.rvHistoricoFerias);
         btnSolicitarFolgaFerias = findViewById(R.id.btnSolicitarFolgaFerias);
         btnSolicitarVendaFerias = findViewById(R.id.btnSolicitarVendaFerias);
+
+        tvResumoPeriodoAquisitivo = findViewById(R.id.tvResumoPeriodoAquisitivo);
+        tvResumoDetalhesSaldoFerias = findViewById(R.id.tvResumoDetalhesSaldoFerias);
 
         feriasAdapter = new SolicitacaoGenericaAdapter(item -> {
             if (item instanceof Ferias) {
@@ -164,11 +176,53 @@ public class FolgaFeriasActivity extends AppCompatActivity {
                     }
 
                     atualizarEmptyState(minhasSolicitacoes.isEmpty());
+                    calcularEExibirResumoSaldoFerias(minhasSolicitacoes);
                 })
                 .addOnFailureListener(e -> {
                     exibirLoading(false);
                     Toast.makeText(this, "Erro ao carregar histórico de férias: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
                 });
+    }
+
+    private void calcularEExibirResumoSaldoFerias(List<Ferias> lista) {
+        diasAprovadosVal = 0;
+        diasVendidosVal = 0;
+        diasReservadosVal = 0;
+
+        if (lista != null) {
+            for (Ferias f : lista) {
+                if (f == null) continue;
+                String st = f.getStatus() != null ? f.getStatus().toUpperCase() : "PENDENTE";
+                int qtd = f.getQuantidadeDias() > 0 ? f.getQuantidadeDias() : 0;
+
+                if ("APROVADO".equals(st)) {
+                    if ("ABONO_PECUNIARIO".equalsIgnoreCase(f.getTipoSolicitacao())) {
+                        diasVendidosVal += qtd;
+                    } else {
+                        diasAprovadosVal += qtd;
+                    }
+                } else if ("PENDENTE".equals(st)) {
+                    diasReservadosVal += qtd;
+                }
+            }
+        }
+
+        diasDisponiveisVal = direitoTotalDias - (diasAprovadosVal + diasVendidosVal + diasReservadosVal);
+        if (diasDisponiveisVal < 0) diasDisponiveisVal = 0;
+
+        int anoAtual = Calendar.getInstance().get(Calendar.YEAR);
+        String perStr = String.format(Locale.getDefault(), "01/01/%d a 31/12/%d", anoAtual, anoAtual);
+
+        if (tvResumoPeriodoAquisitivo != null) {
+            tvResumoPeriodoAquisitivo.setText("Período aquisitivo: " + perStr);
+        }
+
+        if (tvResumoDetalhesSaldoFerias != null) {
+            String detStr = String.format(Locale.getDefault(),
+                    "Direito: %dd | Aprovados: %dd | Vendidos: %dd | Reservados: %dd | Disponíveis: %dd",
+                    direitoTotalDias, diasAprovadosVal, diasVendidosVal, diasReservadosVal, diasDisponiveisVal);
+            tvResumoDetalhesSaldoFerias.setText(detStr);
+        }
     }
 
     private void abrirModalSolicitarFerias() {
@@ -268,6 +322,11 @@ public class FolgaFeriasActivity extends AppCompatActivity {
 
                 if (totalDias <= 0) {
                     if (etDataFimModal != null) etDataFimModal.setError("A data final deve ser posterior ou igual à data de início.");
+                    return;
+                }
+
+                if (totalDias > diasDisponiveisVal) {
+                    Toast.makeText(this, "Você possui apenas " + diasDisponiveisVal + " dias de férias disponíveis para este período aquisitivo.", Toast.LENGTH_LONG).show();
                     return;
                 }
 
@@ -384,6 +443,17 @@ public class FolgaFeriasActivity extends AppCompatActivity {
 
                 if (dias <= 0 || dias > 10) {
                     Toast.makeText(this, "A quantidade de dias a converter em abono deve ser entre 1 e 10 dias.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                int limiteVendaAbono = direitoTotalDias / 3;
+                if ((diasVendidosVal + dias) > limiteVendaAbono) {
+                    Toast.makeText(this, "Você já atingiu o limite de venda de férias para este período aquisitivo (máximo " + limiteVendaAbono + " dias).", Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                if (dias > diasDisponiveisVal) {
+                    Toast.makeText(this, "Saldo insuficiente. Você possui apenas " + diasDisponiveisVal + " dias de férias disponíveis.", Toast.LENGTH_LONG).show();
                     return;
                 }
 

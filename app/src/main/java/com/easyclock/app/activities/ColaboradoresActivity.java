@@ -521,15 +521,17 @@ public class ColaboradoresActivity extends AppCompatActivity {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
 
-        TextView tvNome = dialogView.findViewById(R.id.tvNomeColaboradorEditar);
+        TextInputEditText etNome = dialogView.findViewById(R.id.etNomeColaboradorEditar);
+        TextInputEditText etCargo = dialogView.findViewById(R.id.etCargoColaboradorEditar);
+        TextInputEditText etMatricula = dialogView.findViewById(R.id.etMatriculaColaboradorEditar);
         Spinner spSetores = dialogView.findViewById(R.id.spSetoresColaborador);
         Spinner spPerfil = dialogView.findViewById(R.id.spPerfilColaborador);
         MaterialButton btnSalvar = dialogView.findViewById(R.id.btnSalvarEditarColaborador);
         MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarEditarColaborador);
 
-        if (tvNome != null) {
-            tvNome.setText(f.getNome() != null ? f.getNome() : "Sem nome");
-        }
+        if (etNome != null) etNome.setText(f.getNome() != null ? f.getNome() : "");
+        if (etCargo != null) etCargo.setText(f.getCargo() != null ? f.getCargo() : "");
+        if (etMatricula != null) etMatricula.setText(f.getMatricula() != null ? f.getMatricula() : "");
 
         // Opções do Spinner de Perfil
         List<String> perfisList = new ArrayList<>();
@@ -583,6 +585,15 @@ public class ColaboradoresActivity extends AppCompatActivity {
 
         if (btnSalvar != null) {
             btnSalvar.setOnClickListener(v -> {
+                String novoNome = etNome != null && etNome.getText() != null ? etNome.getText().toString().trim() : "";
+                String novoCargo = etCargo != null && etCargo.getText() != null ? etCargo.getText().toString().trim() : "";
+                String novaMatricula = etMatricula != null && etMatricula.getText() != null ? etMatricula.getText().toString().trim() : "";
+
+                if (novoNome.isEmpty()) {
+                    if (etNome != null) etNome.setError("Informe o nome do funcionário.");
+                    return;
+                }
+
                 int selSetorPos = spSetores != null ? spSetores.getSelectedItemPosition() : 0;
                 int selPerfilPos = spPerfil != null ? spPerfil.getSelectedItemPosition() : 0;
 
@@ -596,11 +607,15 @@ public class ColaboradoresActivity extends AppCompatActivity {
 
                 String novoPerfil = selPerfilPos == 1 ? "RH" : "FUNCIONARIO";
 
+                String nomeAtual = f.getNome() != null ? f.getNome().trim() : "";
+                String cargoAtual = f.getCargo() != null ? f.getCargo().trim() : "";
+                String matriculaAtual = f.getMatricula() != null ? f.getMatricula().trim() : "";
                 String perfilAtual = f.getPerfil() != null ? f.getPerfil().toUpperCase() : "FUNCIONARIO";
                 String setorAtualId = f.getSetorId() != null ? f.getSetorId() : "";
 
                 // Verificar se houve alteração real
-                if (novoPerfil.equals(perfilAtual) && novoSetorId.equals(setorAtualId)) {
+                if (novoNome.equals(nomeAtual) && novoCargo.equals(cargoAtual) && novaMatricula.equals(matriculaAtual)
+                        && novoPerfil.equals(perfilAtual) && novoSetorId.equals(setorAtualId)) {
                     dialog.dismiss();
                     Toast.makeText(this, "Nenhuma alteração foi realizada.", Toast.LENGTH_SHORT).show();
                     return;
@@ -608,79 +623,58 @@ public class ColaboradoresActivity extends AppCompatActivity {
 
                 dialog.dismiss();
 
+                final String finalNovoNome = novoNome;
+                final String finalNovoCargo = novoCargo;
+                final String finalNovaMatricula = novaMatricula;
                 final String finalNovoSetorId = novoSetorId;
                 final String finalNovoSetorNome = novoSetorNome;
                 final String finalNovoPerfil = novoPerfil;
 
-                // Fluxo 1: Promoção para RH
-                if ("FUNCIONARIO".equalsIgnoreCase(perfilAtual) && "RH".equalsIgnoreCase(novoPerfil)) {
-                    new AlertDialog.Builder(this)
-                            .setTitle("Confirmar Promoção para RH")
-                            .setMessage("Este colaborador receberá permissões administrativas e poderá acessar as funcionalidades de gerenciamento da empresa. Deseja continuar?")
-                            .setPositiveButton("PROMOVER", (d, w) -> executarSalvarAlteracaoColaborador(f, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId))
-                            .setNegativeButton("CANCELAR", null)
-                            .show();
-                }
-                // Fluxo 2: Rebaixamento para FUNCIONARIO
-                else if ("RH".equalsIgnoreCase(perfilAtual) && "FUNCIONARIO".equalsIgnoreCase(novoPerfil)) {
-                    String uidAtual = autenticacaoService.getUidAtual();
-                    if (uidAtual != null && uidAtual.trim().equals(f.getUid().trim())) {
-                        Toast.makeText(this, "Você não pode alterar seu próprio perfil de acesso.", Toast.LENGTH_LONG).show();
-                        return;
-                    }
+                // Diálogo com Resumo das Alterações Cadastrais
+                StringBuilder resumoChanges = new StringBuilder("Resumo das Alterações:\n");
+                if (!novoNome.equals(nomeAtual)) resumoChanges.append("• Nome: ").append(nomeAtual).append(" -> ").append(novoNome).append("\n");
+                if (!novoCargo.equals(cargoAtual)) resumoChanges.append("• Cargo: ").append(cargoAtual).append(" -> ").append(novoCargo).append("\n");
+                if (!novaMatricula.equals(matriculaAtual)) resumoChanges.append("• Matrícula: ").append(matriculaAtual).append(" -> ").append(novaMatricula).append("\n");
+                if (!novoSetorId.equals(setorAtualId)) resumoChanges.append("• Setor: ").append(mapaSetoresNomes.getOrDefault(setorAtualId, "Sem setor")).append(" -> ").append(novoSetorNome).append("\n");
+                if (!novoPerfil.equals(perfilAtual)) resumoChanges.append("• Perfil: ").append(perfilAtual).append(" -> ").append(novoPerfil).append("\n");
 
-                    // Proteção do último RH ativo
-                    exibirLoading(true);
-                    funcionarioDAO.contarRhsAtivos(empresaIdRh)
-                            .addOnSuccessListener(countRhs -> {
-                                exibirLoading(false);
-                                if (countRhs <= 1) {
-                                    new AlertDialog.Builder(this)
-                                            .setTitle("Operação Bloqueada")
-                                            .setMessage("A empresa deve possuir pelo menos um usuário RH ativo. Promova outro colaborador antes de alterar o perfil de " + f.getNome() + ".")
-                                            .setPositiveButton("OK", null)
-                                            .show();
-                                    return;
-                                }
+                resumoChanges.append("\nTem certeza de que deseja salvar as alterações cadastrais deste funcionário?");
 
-                                new AlertDialog.Builder(this)
-                                        .setTitle("Confirmar Alteração para Funcionário")
-                                        .setMessage("Este colaborador perderá as permissões administrativas e passará a utilizar as funcionalidades de funcionário. Deseja continuar?")
-                                        .setPositiveButton("CONFIRMAR", (d, w) -> executarSalvarAlteracaoColaborador(f, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId))
-                                        .setNegativeButton("CANCELAR", null)
-                                        .show();
-                            })
-                            .addOnFailureListener(e -> {
-                                exibirLoading(false);
-                                Toast.makeText(this, "Erro ao verificar quantidade de RHs: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
-                            });
-                } else {
-                    executarSalvarAlteracaoColaborador(f, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId);
-                }
+                new AlertDialog.Builder(this)
+                        .setTitle("Confirmar Alterações Cadastrais")
+                        .setMessage(resumoChanges.toString())
+                        .setPositiveButton("CONFIRMAR ALTERAÇÕES", (d, w) ->
+                                executarSalvarAlteracaoColaborador(f, finalNovoNome, finalNovoCargo, finalNovaMatricula, finalNovoSetorId, finalNovoSetorNome, finalNovoPerfil, perfilAtual, setorAtualId)
+                        )
+                        .setNegativeButton("CANCELAR", null)
+                        .show();
             });
         }
 
         dialog.show();
     }
 
-    private void executarSalvarAlteracaoColaborador(Funcionario f, String novoSetorId, String novoSetorNome, String novoPerfil, String perfilAnterior, String setorAnteriorId) {
+    private void executarSalvarAlteracaoColaborador(Funcionario f, String novoNome, String novoCargo, String novaMatricula, String novoSetorId, String novoSetorNome, String novoPerfil, String perfilAnterior, String setorAnteriorId) {
         String rhUid = autenticacaoService.getUidAtual();
         if (f == null || f.getUid() == null || rhUid == null) return;
 
         exibirLoading(true);
 
         Map<String, Object> auditMap = new HashMap<>();
-        auditMap.put("tipoOperacao", "EDICAO_COLABORADOR");
+        auditMap.put("tipoOperacao", "EDICAO_CADASTRO_COLABORADOR");
+        auditMap.put("nomeAnterior", f.getNome());
+        auditMap.put("nomeNovo", novoNome);
+        auditMap.put("cargoNovo", novoCargo);
         auditMap.put("setorAnteriorId", setorAnteriorId);
         auditMap.put("setorNovoId", novoSetorId);
         auditMap.put("setorNovoNome", novoSetorNome);
         auditMap.put("perfilAnterior", perfilAnterior);
         auditMap.put("perfilNovo", novoPerfil);
 
-        funcionarioDAO.atualizarSetorEPerfil(f.getUid(), empresaIdRh, novoSetorId, novoPerfil, rhUid, auditMap)
+        funcionarioDAO.atualizarDadosColaborador(f.getUid(), empresaIdRh, novoNome, novoCargo, novaMatricula, novoSetorId, novoPerfil, rhUid, auditMap)
                 .addOnSuccessListener(unused -> {
                     exibirLoading(false);
-                    Toast.makeText(this, "Colaborador atualizado com sucesso!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "Cadastro do colaborador atualizado com sucesso!", Toast.LENGTH_SHORT).show();
                     carregarMapeamentosEFuncionarios();
                 })
                 .addOnFailureListener(e -> {

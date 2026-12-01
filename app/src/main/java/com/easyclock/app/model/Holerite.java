@@ -24,6 +24,10 @@ public class Holerite implements Serializable {
     private String uriLocal;
     private String conteudoBase64;
     private String rhUid;
+    private String status; // "ATIVO", "CANCELADO"
+    private Timestamp canceladoEm;
+    private String canceladoPorRh;
+    private String motivoCancelamento;
 
     @ServerTimestamp
     private Timestamp criadoEm;
@@ -157,5 +161,37 @@ public class Holerite implements Serializable {
 
     public void setCriadoEm(Timestamp criadoEm) {
         this.criadoEm = criadoEm;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public Timestamp getCanceladoEm() {
+        return canceladoEm;
+    }
+
+    public void setCanceladoEm(Timestamp canceladoEm) {
+        this.canceladoEm = canceladoEm;
+    }
+
+    public String getCanceladoPorRh() {
+        return canceladoPorRh;
+    }
+
+    public void setCanceladoPorRh(String canceladoPorRh) {
+        this.canceladoPorRh = canceladoPorRh;
+    }
+
+    public String getMotivoCancelamento() {
+        return motivoCancelamento;
+    }
+
+    public void setMotivoCancelamento(String motivoCancelamento) {
+        this.motivoCancelamento = motivoCancelamento;
     }
 }

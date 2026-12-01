@@ -265,21 +265,34 @@ public class FuncionarioDAO {
                 });
     }
 
-    public Task<Void> atualizarSetorEPerfil(String targetUid, String empresaId, String novoSetorId, String novoPerfil, String rhUid, Map<String, Object> auditMap) {
-        if (targetUid == null || empresaId == null || novoPerfil == null || rhUid == null) {
+    public Task<Void> atualizarDadosColaborador(
+            String targetUid,
+            String empresaId,
+            String novoNome,
+            String novoCargo,
+            String novaMatricula,
+            String novoSetorId,
+            String novoPerfil,
+            String rhUid,
+            Map<String, Object> auditMap) {
+
+        if (targetUid == null || empresaId == null || novoNome == null || novoPerfil == null || rhUid == null) {
             return Tasks.forException(new IllegalArgumentException("Dados de atualização inválidos."));
         }
 
         com.google.firebase.firestore.WriteBatch batch = db.batch();
 
         Map<String, Object> updateFunc = new HashMap<>();
+        updateFunc.put("nome", novoNome.trim());
+        updateFunc.put("cargo", novoCargo != null ? novoCargo.trim() : "");
+        updateFunc.put("matricula", novaMatricula != null ? novaMatricula.trim() : "");
         updateFunc.put("setorId", novoSetorId != null ? novoSetorId.trim() : "");
         updateFunc.put("perfil", novoPerfil.trim());
 
         batch.update(db.collection(COLECAO).document(targetUid.trim()), updateFunc);
 
         if (auditMap != null) {
-            com.google.firebase.firestore.DocumentReference docHist = db.collection("historicoAlteracoes").document();
+            DocumentReference docHist = db.collection("historicoAlteracoes").document();
             auditMap.put("id", docHist.getId());
             auditMap.put("funcionarioId", targetUid.trim());
             auditMap.put("empresaId", empresaId.trim());
