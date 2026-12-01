@@ -60,6 +60,7 @@ public class ColaboradoresActivity extends AppCompatActivity {
 
     private String empresaIdRh;
     private int abaAtual = 0; // 0: Funcionários, 1: Solicitações, 2: Setores
+    private String filtroStatusColaborador = "ATIVO"; // ATIVO ou DESLIGADO
 
     private final Map<String, String> mapaSetoresNomes = new HashMap<>();
     private final Map<String, Long> mapaSaldosMinutos = new HashMap<>();
@@ -103,23 +104,45 @@ public class ColaboradoresActivity extends AppCompatActivity {
                 funcionario -> {
                     if (funcionario == null) return;
 
-                    String[] opcoes = new String[]{"Ver Espelho de Ponto", "Autorizar Recadastro Facial"};
-                    new AlertDialog.Builder(this)
-                            .setTitle(funcionario.getNome() != null ? funcionario.getNome() : "Opções do Colaborador")
-                            .setItems(opcoes, (dialog, which) -> {
-                                if (which == 0) {
-                                    Intent intent = new Intent(ColaboradoresActivity.this, EspelhoPontoFuncionarioActivity.class);
-                                    intent.putExtra("funcionarioUid", funcionario.getUid());
-                                    intent.putExtra("funcionarioNome", funcionario.getNome());
-                                    startActivity(intent);
-                                } else if (which == 1) {
-                                    confirmarAutorizacaoRecadastroFacial(funcionario);
-                                }
-                            })
-                            .setNegativeButton("CANCELAR", null)
-                            .show();
+                    if ("DESLIGADO".equalsIgnoreCase(funcionario.getStatus())) {
+                        String[] opcoesDesligado = new String[]{"Ver Espelho de Ponto"};
+                        new AlertDialog.Builder(this)
+                                .setTitle((funcionario.getNome() != null ? funcionario.getNome() : "Colaborador") + " (Desligado)")
+                                .setItems(opcoesDesligado, (dialog, which) -> {
+                                    if (which == 0) {
+                                        Intent intent = new Intent(ColaboradoresActivity.this, EspelhoPontoFuncionarioActivity.class);
+                                        intent.putExtra("funcionarioUid", funcionario.getUid());
+                                        intent.putExtra("funcionarioNome", funcionario.getNome());
+                                        startActivity(intent);
+                                    }
+                                })
+                                .setNegativeButton("CANCELAR", null)
+                                .show();
+                    } else {
+                        String[] opcoes = new String[]{"Ver Espelho de Ponto", "Autorizar Recadastro Facial", "Deletar funcionário"};
+                        new AlertDialog.Builder(this)
+                                .setTitle(funcionario.getNome() != null ? funcionario.getNome() : "Opções do Colaborador")
+                                .setItems(opcoes, (dialog, which) -> {
+                                    if (which == 0) {
+                                        Intent intent = new Intent(ColaboradoresActivity.this, EspelhoPontoFuncionarioActivity.class);
+                                        intent.putExtra("funcionarioUid", funcionario.getUid());
+                                        intent.putExtra("funcionarioNome", funcionario.getNome());
+                                        startActivity(intent);
+                                    } else if (which == 1) {
+                                        confirmarAutorizacaoRecadastroFacial(funcionario);
+                                    } else if (which == 2) {
+                                        confirmarDesligamentoFuncionario(funcionario);
+                                    }
+                                })
+                                .setNegativeButton("CANCELAR", null)
+                                .show();
+                    }
                 },
-                funcionario -> abrirDialogoEditarColaborador(funcionario)
+                funcionario -> {
+                    if (funcionario != null && !"DESLIGADO".equalsIgnoreCase(funcionario.getStatus())) {
+                        abrirDialogoEditarColaborador(funcionario);
+                    }
+                }
         );
 
         solicitacaoAdapter = new SolicitacaoCadastroAdapter(new SolicitacaoCadastroAdapter.OnSolicitacaoAcaoListener() {
@@ -154,6 +177,14 @@ public class ColaboradoresActivity extends AppCompatActivity {
     private void configurarListeners() {
         if (toolbarColaboradores != null) {
             toolbarColaboradores.setNavigationOnClickListener(v -> finish());
+            toolbarColaboradores.inflateMenu(R.menu.menu_filtro_colaboradores);
+            toolbarColaboradores.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == R.id.action_filtrar_colaboradores) {
+                    exibirDialogoFiltroStatusColaboradores();
+                    return true;
+                }
+                return false;
+            });
         }
 
         if (btnCriarNovoSetor != null) {
@@ -264,11 +295,35 @@ public class ColaboradoresActivity extends AppCompatActivity {
                                         }
                                     }
                                 }
-                                carregarFuncionariosAtivos();
+                                if ("DESLIGADO".equalsIgnoreCase(filtroStatusColaborador)) {
+                                    carregarFuncionariosDesligados();
+                                } else {
+                                    carregarFuncionariosAtivos();
+                                }
                             })
                             .addOnFailureListener(e -> carregarFuncionariosAtivos());
                 })
                 .addOnFailureListener(e -> carregarFuncionariosAtivos());
+    }
+
+    private void exibirDialogoFiltroStatusColaboradores() {
+        String[] opcoesFiltro = new String[]{"Ativos", "Desligados"};
+        int selecaoInicial = "DESLIGADO".equalsIgnoreCase(filtroStatusColaborador) ? 1 : 0;
+
+        new AlertDialog.Builder(this)
+                .setTitle("Filtrar Colaboradores")
+                .setSingleChoiceItems(opcoesFiltro, selecaoInicial, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == 1) {
+                        filtroStatusColaborador = "DESLIGADO";
+                        carregarFuncionariosDesligados();
+                    } else {
+                        filtroStatusColaborador = "ATIVO";
+                        carregarFuncionariosAtivos();
+                    }
+                })
+                .setNegativeButton("CANCELAR", null)
+                .show();
     }
 
     private void carregarFuncionariosAtivos() {
@@ -300,6 +355,74 @@ public class ColaboradoresActivity extends AppCompatActivity {
                 .addOnFailureListener(e -> {
                     exibirLoading(false);
                     Toast.makeText(this, "Erro ao carregar funcionários: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    private void carregarFuncionariosDesligados() {
+        if (empresaIdRh == null) return;
+
+        exibirLoading(true);
+
+        funcionarioDAO.listarDesligadosPorEmpresa(empresaIdRh)
+                .addOnSuccessListener(lista -> {
+                    exibirLoading(false);
+
+                    List<Funcionario> desligados = lista != null ? lista : new ArrayList<>();
+                    funcionarioAdapter.setLista(desligados, mapaSetoresNomes, mapaSaldosMinutos);
+
+                    if (etSearchColaborador != null && etSearchColaborador.getText() != null) {
+                        funcionarioAdapter.filtrar(etSearchColaborador.getText().toString());
+                    }
+
+                    if (desligados.isEmpty()) {
+                        if (tvEmptyStateColaboradores != null) {
+                            tvEmptyStateColaboradores.setText("Nenhum funcionário desligado encontrado.");
+                            tvEmptyStateColaboradores.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        atualizarEmptyState(false);
+                    }
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Erro ao carregar desligados: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    private void confirmarDesligamentoFuncionario(Funcionario funcionario) {
+        if (funcionario == null || funcionario.getUid() == null) return;
+
+        String nomeDisplay = funcionario.getNome() != null ? funcionario.getNome() : funcionario.getUid();
+        String mensagem = String.format("Tem certeza de que deseja desligar %s da empresa? O funcionário perderá o acesso ao sistema, mas todos os seus registros históricos serão preservados.", nomeDisplay);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Desligar funcionário")
+                .setMessage(mensagem)
+                .setPositiveButton("CONFIRMAR DESLIGAMENTO", (dialog, which) -> executarDesligamentoFuncionario(funcionario))
+                .setNegativeButton("CANCELAR", null)
+                .show();
+    }
+
+    private void executarDesligamentoFuncionario(Funcionario funcionario) {
+        String rhUid = autenticacaoService.getUidAtual();
+        if (funcionario == null || funcionario.getUid() == null || rhUid == null || empresaIdRh == null) return;
+
+        exibirLoading(true);
+
+        funcionarioDAO.desligarFuncionario(funcionario.getUid(), empresaIdRh, rhUid)
+                .addOnSuccessListener(unused -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Funcionário desligado com sucesso.", Toast.LENGTH_SHORT).show();
+                    carregarFuncionariosAtivos();
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    String msg = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Erro ao desligar funcionário.";
+                    new AlertDialog.Builder(this)
+                            .setTitle("Falha ao Desligar Funcionário")
+                            .setMessage(msg)
+                            .setPositiveButton("OK", null)
+                            .show();
                 });
     }
 

@@ -1819,6 +1819,86 @@ async function main() {
         await assertFails(promise);
       });
 
+  // -------------------------------------------------------------
+  // GRUPO N: DESLIGAMENTO DE FUNCIONÁRIOS (81 A 85)
+  // -------------------------------------------------------------
+
+  await test("81. Desligamento de funcionário por RH - PERMITIDO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("funcionario").doc(funcAUid).update({
+          status: "DESLIGADO",
+          desligadoPorRh: rhAUid,
+        });
+
+        await assertSucceeds(promise);
+      });
+
+  await test("82. Tentativa de autodesligamento pelo RH - NEGADO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("funcionario").doc(rhAUid).update({
+          status: "DESLIGADO",
+          desligadoPorRh: rhAUid,
+        });
+
+        await assertFails(promise);
+      });
+
+  await test("83. Tentativa de desligamento por funcionário comum - NEGADO",
+      async () => {
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("funcionario").doc(funcBUid).update({
+          status: "DESLIGADO",
+        });
+
+        await assertFails(promise);
+      });
+
+  await test("84. Desligamento de funcionário alheio por RH - NEGADO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("funcionario").doc(funcBUid).update({
+          status: "DESLIGADO",
+          desligadoPorRh: rhAUid,
+        });
+
+        await assertFails(promise);
+      });
+
+  await test("85. Funcionário desligado criando solicitação de ajuste - NEGADO",
+      async () => {
+        await testEnv.withSecurityRulesDisabled(async (context) => {
+          await context.firestore().collection("funcionario")
+              .doc(funcAUid).update({
+                status: "DESLIGADO",
+              });
+        });
+
+        const funcACtx = testEnv.authenticatedContext(funcAUid);
+        const dbFuncA = funcACtx.firestore();
+
+        const promise = dbFuncA.collection("solicitacoesAjuste").add({
+          funcionarioId: funcAUid,
+          empresaId: empresaAId,
+          status: "PENDENTE",
+          dataReferencia: "2026-11-20",
+          horarioAjustado: "08:00",
+          tipoPonto: "ENTRADA",
+          motivo: "Esqueci de registrar meu ponto de entrada na data.",
+        });
+
+        await assertFails(promise);
+      });
+
   console.log("\n=================================================");
   console.log(`  RESULTADO: ${passed} PASSARAM, ${failed} FALHARAM.`);
   console.log("=================================================");

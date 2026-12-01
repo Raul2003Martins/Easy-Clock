@@ -17,6 +17,8 @@ public class Funcionario extends Usuario {
     private boolean solicitacaoRecadastroPendente;
     private String fotoPerfilPath;
     private Timestamp criadoEm;
+    private Timestamp desligadoEm;
+    private String desligadoPorRh;
 
     public Funcionario() {
         super();
@@ -150,5 +152,21 @@ public class Funcionario extends Usuario {
 
     public void setFotoPerfilPath(String fotoPerfilPath) {
         this.fotoPerfilPath = fotoPerfilPath;
+    }
+
+    public Timestamp getDesligadoEm() {
+        return desligadoEm;
+    }
+
+    public void setDesligadoEm(Timestamp desligadoEm) {
+        this.desligadoEm = desligadoEm;
+    }
+
+    public String getDesligadoPorRh() {
+        return desligadoPorRh;
+    }
+
+    public void setDesligadoPorRh(String desligadoPorRh) {
+        this.desligadoPorRh = desligadoPorRh;
     }
 }

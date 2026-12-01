@@ -269,7 +269,21 @@ public class JornadaFechamentoService {
         Map<String, Long> novosMinsTrabIncompletos = new HashMap<>();
         Map<String, String> novasSituacoesIncompletas = new HashMap<>();
 
+        Calendar calDesligado = null;
+        if (func.getDesligadoEm() != null) {
+            calDesligado = Calendar.getInstance(TimeZone.getTimeZone("America/Sao_Paulo"));
+            calDesligado.setTime(func.getDesligadoEm().toDate());
+            calDesligado.set(Calendar.HOUR_OF_DAY, 0);
+            calDesligado.set(Calendar.MINUTE, 0);
+            calDesligado.set(Calendar.SECOND, 0);
+            calDesligado.set(Calendar.MILLISECOND, 0);
+        }
+
         while (iter.before(calHoje)) {
+            if (calDesligado != null && iter.after(calDesligado)) {
+                break;
+            }
+
             String dataRef = sdfDataRef.format(iter.getTime());
 
             Calendar calCutoff = (Calendar) iter.clone();

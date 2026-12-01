@@ -174,6 +174,12 @@ public class LoginActivity extends AppCompatActivity {
                                 "Acesso Bloqueado",
                                 "Seu cadastro está inativo. Entre em contato com a empresa."
                         );
+                    } else if ("DESLIGADO".equalsIgnoreCase(status)) {
+                        FirebaseAuth.getInstance().signOut();
+                        exibirMensagem(
+                                "Vínculo Encerrado",
+                                "Seu vínculo com a empresa foi encerrado. Entre em contato com o RH."
+                        );
                     } else if ("ATIVO".equalsIgnoreCase(status)) {
                         Intent intent = new Intent(LoginActivity.this, HomeFuncionarioActivity.class);
                         startActivity(intent);

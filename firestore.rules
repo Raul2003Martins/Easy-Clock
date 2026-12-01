@@ -368,6 +368,10 @@ service cloud.firestore {
           'empresaId' in resource.data &&
           resource.data.empresaId == getFuncionarioData().empresaId &&
           (
+            (
+              request.auth.uid != uid &&
+              request.resource.data.status == "DESLIGADO"
+            ) ||
             request.resource.data.diff(resource.data).affectedKeys().hasAny(['solicitacaoRecadastroAutorizada', 'solicitacaoRecadastroPendente']) ||
             (
               resource.data.status == "PENDENTE_APROVACAO" &&
