@@ -10,8 +10,11 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.easyclock.app.R;
+import com.easyclock.app.adapters.SolicitacaoGenericaAdapter;
 import com.easyclock.app.dao.FeriasDAO;
 import com.easyclock.app.dao.FuncionarioDAO;
 import com.easyclock.app.model.Ferias;
@@ -22,16 +25,16 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 public class FolgaFeriasActivity extends AppCompatActivity {
 
     private ProgressBar progressBarFerias;
-    private TextInputEditText etDataInicioFerias;
-    private TextInputEditText etDataFimFerias;
-    private TextView tvQuantidadeDiasFerias;
-    private TextInputEditText etObservacoesFerias;
+    private TextView tvEmptyStateFerias;
+    private RecyclerView rvHistoricoFerias;
     private MaterialButton btnSolicitarFolgaFerias;
     private MaterialButton btnSolicitarVendaFerias;
 
@@ -39,15 +42,11 @@ public class FolgaFeriasActivity extends AppCompatActivity {
     private FuncionarioDAO funcionarioDAO;
     private FeriasDAO feriasDAO;
 
+    private SolicitacaoGenericaAdapter feriasAdapter;
+
     private String uidFuncionario;
     private String empresaIdFuncionario;
     private String nomeFuncionario;
-
-    private String dataInicioTecnica = ""; // YYYY-MM-DD
-    private String dataInicioExibicao = ""; // dd/MM/yyyy
-    private String dataFimTecnica = "";    // YYYY-MM-DD
-    private String dataFimExibicao = "";    // dd/MM/yyyy
-    private int quantidadeDiasCalculada = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,7 +58,7 @@ public class FolgaFeriasActivity extends AppCompatActivity {
         feriasDAO = new FeriasDAO();
 
         inicializarComponentes();
-        carregarDadosUsuario();
+        carregarEValidarUsuario();
     }
 
     private void inicializarComponentes() {
@@ -69,27 +68,28 @@ public class FolgaFeriasActivity extends AppCompatActivity {
         }
 
         progressBarFerias = findViewById(R.id.progressBarFerias);
-        etDataInicioFerias = findViewById(R.id.etDataInicioFerias);
-        etDataFimFerias = findViewById(R.id.etDataFimFerias);
-        tvQuantidadeDiasFerias = findViewById(R.id.tvQuantidadeDiasFerias);
-        etObservacoesFerias = findViewById(R.id.etObservacoesFerias);
+        tvEmptyStateFerias = findViewById(R.id.tvEmptyStateFerias);
+        rvHistoricoFerias = findViewById(R.id.rvHistoricoFerias);
         btnSolicitarFolgaFerias = findViewById(R.id.btnSolicitarFolgaFerias);
         btnSolicitarVendaFerias = findViewById(R.id.btnSolicitarVendaFerias);
+
+        feriasAdapter = new SolicitacaoGenericaAdapter(item -> {
+            if (item instanceof Ferias) {
+                exibirDetalhesFerias((Ferias) item);
+            }
+        });
+
+        if (rvHistoricoFerias != null) {
+            rvHistoricoFerias.setLayoutManager(new LinearLayoutManager(this));
+            rvHistoricoFerias.setAdapter(feriasAdapter);
+        }
 
         configurarListeners();
     }
 
     private void configurarListeners() {
-        if (etDataInicioFerias != null) {
-            etDataInicioFerias.setOnClickListener(v -> exibirDatePicker(true));
-        }
-
-        if (etDataFimFerias != null) {
-            etDataFimFerias.setOnClickListener(v -> exibirDatePicker(false));
-        }
-
         if (btnSolicitarFolgaFerias != null) {
-            btnSolicitarFolgaFerias.setOnClickListener(v -> validarEEnviarSolicitacaoFerias());
+            btnSolicitarFolgaFerias.setOnClickListener(v -> abrirModalSolicitarFerias());
         }
 
         if (btnSolicitarVendaFerias != null) {
@@ -97,7 +97,248 @@ public class FolgaFeriasActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (uidFuncionario != null && empresaIdFuncionario != null) {
+            carregarHistoricoSolicitacoesPessoais();
+        }
+    }
+
+    private void carregarEValidarUsuario() {
+        uidFuncionario = autenticacaoService.getUidAtual();
+        if (uidFuncionario == null) {
+            Toast.makeText(this, "Usuário não autenticado.", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
+        exibirLoading(true);
+
+        funcionarioDAO.buscarPorUid(uidFuncionario)
+                .addOnSuccessListener(func -> {
+                    if (func == null) {
+                        exibirLoading(false);
+                        finish();
+                        return;
+                    }
+
+                    if ("DESLIGADO".equalsIgnoreCase(func.getStatus())) {
+                        exibirLoading(false);
+                        Toast.makeText(this, "Seu vínculo com a empresa foi encerrado. Entre em contato com o RH.", Toast.LENGTH_LONG).show();
+                        finish();
+                        return;
+                    }
+
+                    if (!"ATIVO".equalsIgnoreCase(func.getStatus())) {
+                        exibirLoading(false);
+                        Toast.makeText(this, "Apenas funcionários ativos podem solicitar férias.", Toast.LENGTH_SHORT).show();
+                        finish();
+                        return;
+                    }
+
+                    nomeFuncionario = func.getNome();
+                    empresaIdFuncionario = func.getEmpresaId();
+
+                    carregarHistoricoSolicitacoesPessoais();
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Erro ao validar usuário: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                    finish();
+                });
+    }
+
+    private void carregarHistoricoSolicitacoesPessoais() {
+        if (uidFuncionario == null || empresaIdFuncionario == null) return;
+
+        exibirLoading(true);
+
+        feriasDAO.listarPorFuncionarioEEmpresa(uidFuncionario, empresaIdFuncionario)
+                .addOnSuccessListener(lista -> {
+                    exibirLoading(false);
+
+                    List<Ferias> minhasSolicitacoes = lista != null ? lista : Collections.emptyList();
+                    if (feriasAdapter != null) {
+                        feriasAdapter.setLista(minhasSolicitacoes);
+                    }
+
+                    atualizarEmptyState(minhasSolicitacoes.isEmpty());
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Erro ao carregar histórico de férias: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    private void abrirModalSolicitarFerias() {
+        if (uidFuncionario == null || empresaIdFuncionario == null) {
+            Toast.makeText(this, "Aguarde o carregamento do perfil.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_solicitar_ferias, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        TextInputEditText etDataInicioModal = dialogView.findViewById(R.id.etDataInicioFeriasModal);
+        TextInputEditText etDataFimModal = dialogView.findViewById(R.id.etDataFimFeriasModal);
+        TextView tvQtdDiasModal = dialogView.findViewById(R.id.tvQuantidadeDiasFeriasModal);
+        TextInputEditText etObsModal = dialogView.findViewById(R.id.etObservacoesFeriasModal);
+        MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarModalFerias);
+        MaterialButton btnEnviar = dialogView.findViewById(R.id.btnEnviarModalFerias);
+
+        final String[] dataInicioTec = {""};
+        final String[] dataInicioExib = {""};
+        final String[] dataFimTec = {""};
+        final String[] dataFimExib = {""};
+        final int[] qtdDiasVal = {0};
+
+        if (etDataInicioModal != null) {
+            etDataInicioModal.setOnClickListener(v -> {
+                Calendar cal = Calendar.getInstance();
+                DatePickerDialog dpd = new DatePickerDialog(this, (view, year, month, day) -> {
+                    Calendar sel = Calendar.getInstance();
+                    sel.set(year, month, day, 0, 0, 0);
+
+                    SimpleDateFormat sdfExib = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+                    SimpleDateFormat sdfTec = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+
+                    dataInicioExib[0] = sdfExib.format(sel.getTime());
+                    dataInicioTec[0] = sdfTec.format(sel.getTime());
+
+                    etDataInicioModal.setText(dataInicioExib[0]);
+                    etDataInicioModal.setError(null);
+
+                    qtdDiasVal[0] = calcularDias(dataInicioTec[0], dataFimTec[0], tvQtdDiasModal);
+                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH));
+                dpd.show();
+            });
+        }
+
+        if (etDataFimModal != null) {
+            etDataFimModal.setOnClickListener(v -> {
+                Calendar cal = Calendar.getInstance();
+                DatePickerDialog dpd = new DatePickerDialog(this, (view, year, month, day) -> {
+                    Calendar sel = Calendar.getInstance();
+                    sel.set(year, month, day, 0, 0, 0);
+
+                    SimpleDateFormat sdfExib = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
+                    SimpleDateFormat sdfTec = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
+
+                    dataFimExib[0] = sdfExib.format(sel.getTime());
+                    dataFimTec[0] = sdfTec.format(sel.getTime());
+
+                    etDataFimModal.setText(dataFimExib[0]);
+                    etDataFimModal.setError(null);
+
+                    qtdDiasVal[0] = calcularDias(dataInicioTec[0], dataFimTec[0], tvQtdDiasModal);
+                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH));
+                dpd.show();
+            });
+        }
+
+        if (btnCancelar != null) {
+            btnCancelar.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        if (btnEnviar != null) {
+            btnEnviar.setOnClickListener(v -> {
+                String dIniTec = dataInicioTec[0];
+                String dIniExib = dataInicioExib[0];
+                String dFimTec = dataFimTec[0];
+                String dFimExib = dataFimExib[0];
+                int totalDias = qtdDiasVal[0];
+                String obsStr = etObsModal != null && etObsModal.getText() != null ? etObsModal.getText().toString().trim() : "";
+
+                if (dIniTec.isEmpty()) {
+                    if (etDataInicioModal != null) etDataInicioModal.setError("Selecione a data de início.");
+                    return;
+                }
+
+                if (dFimTec.isEmpty()) {
+                    if (etDataFimModal != null) etDataFimModal.setError("Selecione a data de término.");
+                    return;
+                }
+
+                if (totalDias <= 0) {
+                    if (etDataFimModal != null) etDataFimModal.setError("A data final deve ser posterior ou igual à data de início.");
+                    return;
+                }
+
+                String confirmMsg = String.format(Locale.getDefault(),
+                        "Resumo da Solicitação:\n• Período: %s a %s (%d dias)\n• Observações: %s\n\nTem certeza de que deseja enviar esta solicitação de férias?",
+                        dIniExib, dFimExib, totalDias, obsStr.isEmpty() ? "Sem observações" : obsStr);
+
+                new AlertDialog.Builder(this)
+                        .setTitle("Confirmar solicitação")
+                        .setMessage(confirmMsg)
+                        .setPositiveButton("CONFIRMAR ENVIO", (cDialog, which) -> {
+                            btnEnviar.setEnabled(false);
+                            exibirLoading(true);
+
+                            feriasDAO.verificarExisteSolicitacaoPendente(uidFuncionario, dIniTec, dFimTec)
+                                    .addOnSuccessListener(jaExiste -> {
+                                        if (jaExiste) {
+                                            exibirLoading(false);
+                                            btnEnviar.setEnabled(true);
+                                            new AlertDialog.Builder(this)
+                                                    .setTitle("Solicitação Duplicada")
+                                                    .setMessage("Você já possui uma solicitação de férias pendente para este período. Aguarde a análise do RH.")
+                                                    .setPositiveButton("OK", null)
+                                                    .show();
+                                            return;
+                                        }
+
+                                        Ferias ferias = new Ferias();
+                                        ferias.setFuncionarioId(uidFuncionario);
+                                        ferias.setEmpresaId(empresaIdFuncionario);
+                                        ferias.setNomeFuncionario(nomeFuncionario != null ? nomeFuncionario : uidFuncionario);
+                                        ferias.setDataInicio(dIniTec);
+                                        ferias.setDataFim(dFimTec);
+                                        ferias.setDataInicioExibicao(dIniExib);
+                                        ferias.setDataFimExibicao(dFimExib);
+                                        ferias.setQuantidadeDias(totalDias);
+                                        ferias.setObservacoes(obsStr);
+
+                                        feriasDAO.criarSolicitacao(ferias)
+                                                .addOnSuccessListener(id -> {
+                                                    exibirLoading(false);
+                                                    dialog.dismiss();
+                                                    Toast.makeText(this, "Solicitação de férias enviada com sucesso.", Toast.LENGTH_SHORT).show();
+                                                    carregarHistoricoSolicitacoesPessoais();
+                                                })
+                                                .addOnFailureListener(e -> {
+                                                    exibirLoading(false);
+                                                    btnEnviar.setEnabled(true);
+                                                    Toast.makeText(this, "Falha ao enviar solicitação: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                                                });
+                                    })
+                                    .addOnFailureListener(e -> {
+                                        exibirLoading(false);
+                                        btnEnviar.setEnabled(true);
+                                        Toast.makeText(this, "Erro de conexão: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                                    });
+                        })
+                        .setNegativeButton("CANCELAR", null)
+                        .show();
+            });
+        }
+
+        dialog.show();
+    }
+
     private void abrirDialogoSolicitarVendaFerias() {
+        if (uidFuncionario == null || empresaIdFuncionario == null) {
+            Toast.makeText(this, "Aguarde o carregamento do perfil.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_venda_ferias, null);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setView(dialogView)
@@ -107,13 +348,13 @@ public class FolgaFeriasActivity extends AppCompatActivity {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
 
-        com.google.android.material.textfield.TextInputEditText etPeriodo = dialogView.findViewById(R.id.etPeriodoAquisitivo);
-        com.google.android.material.textfield.TextInputEditText etDias = dialogView.findViewById(R.id.etQuantidadeDiasVenda);
-        com.google.android.material.textfield.TextInputEditText etObs = dialogView.findViewById(R.id.etObservacoesVenda);
-        com.google.android.material.button.MaterialButton btnConfirmar = dialogView.findViewById(R.id.btnConfirmarVendaFerias);
-        com.google.android.material.button.MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarVendaFerias);
+        TextInputEditText etPeriodo = dialogView.findViewById(R.id.etPeriodoAquisitivo);
+        TextInputEditText etDias = dialogView.findViewById(R.id.etQuantidadeDiasVenda);
+        TextInputEditText etObs = dialogView.findViewById(R.id.etObservacoesVenda);
+        MaterialButton btnConfirmar = dialogView.findViewById(R.id.btnConfirmarVendaFerias);
+        MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarVendaFerias);
 
-        int anoAtual = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        int anoAtual = Calendar.getInstance().get(Calendar.YEAR);
         if (etPeriodo != null) {
             etPeriodo.setText(String.format(Locale.getDefault(), "%d/%d", anoAtual - 1, anoAtual));
         }
@@ -150,229 +391,148 @@ public class FolgaFeriasActivity extends AppCompatActivity {
                     obsStr = "Solicitação de abono pecuniário (" + dias + " dias) referente ao período " + periodoStr + ".";
                 }
 
-                String dataAtualTecnica = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(new java.util.Date());
+                final int finalDias = dias;
+                final String finalObs = obsStr;
+                final String finalPeriodo = periodoStr;
 
-                Ferias ferias = new Ferias();
-                ferias.setFuncionarioId(uidFuncionario);
-                ferias.setEmpresaId(empresaIdFuncionario);
-                ferias.setNomeFuncionario(nomeFuncionario);
-                ferias.setTipoSolicitacao("ABONO_PECUNIARIO");
-                ferias.setPeriodoAquisitivo(periodoStr);
-                ferias.setDataInicio(dataAtualTecnica);
-                ferias.setDataFim(dataAtualTecnica);
-                ferias.setDataInicioExibicao(periodoStr);
-                ferias.setDataFimExibicao(dias + " dias (Abono)");
-                ferias.setQuantidadeDias(dias);
-                ferias.setObservacoes(obsStr);
+                String confirmMsg = String.format(Locale.getDefault(),
+                        "Resumo da Solicitação:\n• Abono Pecuniário: %d dias\n• Período Aquisitivo: %s\n• Observações: %s\n\nTem certeza de que deseja enviar esta solicitação de venda de férias?",
+                        finalDias, finalPeriodo, finalObs);
 
-                dialog.dismiss();
+                new AlertDialog.Builder(this)
+                        .setTitle("Confirmar solicitação")
+                        .setMessage(confirmMsg)
+                        .setPositiveButton("CONFIRMAR ENVIO", (cDialog, which) -> {
+                            btnConfirmar.setEnabled(false);
+                            exibirLoading(true);
 
-                if (progressBarFerias != null) progressBarFerias.setVisibility(View.VISIBLE);
+                            String dataAtualTecnica = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
 
-                feriasDAO.verificarExisteSolicitacaoAbonoPendente(uidFuncionario, periodoStr)
-                        .addOnSuccessListener(existe -> {
-                            if (Boolean.TRUE.equals(existe)) {
-                                if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                                Toast.makeText(this, "Já existe uma solicitação de venda de férias pendente para este período aquisitivo (" + periodoStr + ").", Toast.LENGTH_LONG).show();
-                                return;
-                            }
+                            Ferias ferias = new Ferias();
+                            ferias.setFuncionarioId(uidFuncionario);
+                            ferias.setEmpresaId(empresaIdFuncionario);
+                            ferias.setNomeFuncionario(nomeFuncionario != null ? nomeFuncionario : uidFuncionario);
+                            ferias.setTipoSolicitacao("ABONO_PECUNIARIO");
+                            ferias.setPeriodoAquisitivo(finalPeriodo);
+                            ferias.setDataInicio(dataAtualTecnica);
+                            ferias.setDataFim(dataAtualTecnica);
+                            ferias.setDataInicioExibicao(finalPeriodo);
+                            ferias.setDataFimExibicao(finalDias + " dias (Abono)");
+                            ferias.setQuantidadeDias(finalDias);
+                            ferias.setObservacoes(finalObs);
 
-                            feriasDAO.criarSolicitacao(ferias)
-                                    .addOnSuccessListener(id -> {
-                                        if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                                        Toast.makeText(this, "Solicitação de venda de férias enviada com sucesso ao RH!", Toast.LENGTH_LONG).show();
-                                        finish();
+                            feriasDAO.verificarExisteSolicitacaoAbonoPendente(uidFuncionario, finalPeriodo)
+                                    .addOnSuccessListener(existe -> {
+                                        if (Boolean.TRUE.equals(existe)) {
+                                            exibirLoading(false);
+                                            btnConfirmar.setEnabled(true);
+                                            Toast.makeText(this, "Já existe uma solicitação de venda de férias pendente para este período aquisitivo (" + finalPeriodo + ").", Toast.LENGTH_LONG).show();
+                                            return;
+                                        }
+
+                                        feriasDAO.criarSolicitacao(ferias)
+                                                .addOnSuccessListener(id -> {
+                                                    exibirLoading(false);
+                                                    dialog.dismiss();
+                                                    Toast.makeText(this, "Solicitação de venda de férias enviada com sucesso ao RH!", Toast.LENGTH_LONG).show();
+                                                    carregarHistoricoSolicitacoesPessoais();
+                                                })
+                                                .addOnFailureListener(e -> {
+                                                    exibirLoading(false);
+                                                    btnConfirmar.setEnabled(true);
+                                                    Toast.makeText(this, "Falha ao enviar solicitação de abono: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                                                });
                                     })
                                     .addOnFailureListener(e -> {
-                                        if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                                        Toast.makeText(this, "Falha ao enviar solicitação de abono: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                                        exibirLoading(false);
+                                        btnConfirmar.setEnabled(true);
+                                        Toast.makeText(this, "Erro ao verificar solicitações anteriores: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
                                     });
                         })
-                        .addOnFailureListener(e -> {
-                            if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                            Toast.makeText(this, "Erro ao verificar solicitações anteriores: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
-                        });
+                        .setNegativeButton("CANCELAR", null)
+                        .show();
             });
         }
 
         dialog.show();
     }
 
-    private void carregarDadosUsuario() {
-        uidFuncionario = autenticacaoService.getUidAtual();
-        if (uidFuncionario == null) {
-            Toast.makeText(this, "Usuário não autenticado.", Toast.LENGTH_SHORT).show();
-            finish();
-            return;
-        }
-
-        if (progressBarFerias != null) progressBarFerias.setVisibility(View.VISIBLE);
-
-        funcionarioDAO.buscarPorUid(uidFuncionario)
-                .addOnSuccessListener(func -> {
-                    if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-
-                    if (func == null || !"ATIVO".equalsIgnoreCase(func.getStatus())) {
-                        Toast.makeText(this, "Apenas funcionários ativos podem solicitar férias.", Toast.LENGTH_SHORT).show();
-                        finish();
-                        return;
-                    }
-
-                    nomeFuncionario = func.getNome();
-                    empresaIdFuncionario = func.getEmpresaId();
-                })
-                .addOnFailureListener(e -> {
-                    if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                    Toast.makeText(this, "Erro ao carregar dados do usuário.", Toast.LENGTH_SHORT).show();
-                    finish();
-                });
-    }
-
-    private void exibirDatePicker(boolean isDataInicio) {
-        Calendar calendar = Calendar.getInstance();
-        int ano = calendar.get(Calendar.YEAR);
-        int mes = calendar.get(Calendar.MONTH);
-        int dia = calendar.get(Calendar.DAY_OF_MONTH);
-
-        DatePickerDialog datePickerDialog = new DatePickerDialog(this,
-                (view, year, monthOfYear, dayOfMonth) -> {
-                    Calendar sel = Calendar.getInstance();
-                    sel.set(year, monthOfYear, dayOfMonth, 0, 0, 0);
-
-                    SimpleDateFormat sdfExib = new SimpleDateFormat("dd/MM/yyyy", Locale.getDefault());
-                    SimpleDateFormat sdfTec = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-
-                    String exibStr = sdfExib.format(sel.getTime());
-                    String tecStr = sdfTec.format(sel.getTime());
-
-                    if (isDataInicio) {
-                        dataInicioExibicao = exibStr;
-                        dataInicioTecnica = tecStr;
-                        if (etDataInicioFerias != null) {
-                            etDataInicioFerias.setText(exibStr);
-                            etDataInicioFerias.setError(null);
-                        }
-                    } else {
-                        dataFimExibicao = exibStr;
-                        dataFimTecnica = tecStr;
-                        if (etDataFimFerias != null) {
-                            etDataFimFerias.setText(exibStr);
-                            etDataFimFerias.setError(null);
-                        }
-                    }
-
-                    calcularQuantidadeDias();
-                }, ano, mes, dia);
-
-        datePickerDialog.show();
-    }
-
-    private void calcularQuantidadeDias() {
-        if (dataInicioTecnica.isEmpty() || dataFimTecnica.isEmpty()) {
-            quantidadeDiasCalculada = 0;
-            if (tvQuantidadeDiasFerias != null) tvQuantidadeDiasFerias.setText("Duração Total: -- dias");
-            return;
+    private int calcularDias(String dIniTec, String dFimTec, TextView tvDisplay) {
+        if (dIniTec == null || dIniTec.isEmpty() || dFimTec == null || dFimTec.isEmpty()) {
+            if (tvDisplay != null) tvDisplay.setText("Duração Total: -- dias");
+            return 0;
         }
 
         try {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-            Date d1 = sdf.parse(dataInicioTecnica);
-            Date d2 = sdf.parse(dataFimTecnica);
+            Date d1 = sdf.parse(dIniTec);
+            Date d2 = sdf.parse(dFimTec);
 
             if (d1 != null && d2 != null) {
                 long diffMs = d2.getTime() - d1.getTime();
-                long diffDays = (diffMs / (1000 * 60 * 60 * 24)) + 1; // Inclusive
+                long diffDays = (diffMs / (1000 * 60 * 60 * 24)) + 1;
 
                 if (diffDays <= 0) {
-                    quantidadeDiasCalculada = 0;
-                    if (tvQuantidadeDiasFerias != null) {
-                        tvQuantidadeDiasFerias.setText("Erro: Data final anterior à data inicial.");
-                    }
+                    if (tvDisplay != null) tvDisplay.setText("Erro: Data final anterior à data inicial.");
+                    return 0;
                 } else {
-                    quantidadeDiasCalculada = (int) diffDays;
-                    if (tvQuantidadeDiasFerias != null) {
-                        tvQuantidadeDiasFerias.setText(String.format(Locale.getDefault(), "Duração Total: %d dias", quantidadeDiasCalculada));
-                    }
+                    if (tvDisplay != null) tvDisplay.setText(String.format(Locale.getDefault(), "Duração Total: %d dias", diffDays));
+                    return (int) diffDays;
                 }
             }
-        } catch (Exception e) {
-            quantidadeDiasCalculada = 0;
-            if (tvQuantidadeDiasFerias != null) tvQuantidadeDiasFerias.setText("Duração Total: -- dias");
+        } catch (Exception ignored) {}
+
+        if (tvDisplay != null) tvDisplay.setText("Duração Total: -- dias");
+        return 0;
+    }
+
+    private void exibirDetalhesFerias(Ferias f) {
+        if (f == null) return;
+
+        String st = f.getStatus() != null ? f.getStatus().toUpperCase() : "PENDENTE";
+        String obs = f.getObservacoes() != null ? f.getObservacoes() : "Sem observações.";
+        String res = f.getRespostaRh() != null ? f.getRespostaRh().trim() : "";
+
+        String msg;
+        if ("ABONO_PECUNIARIO".equalsIgnoreCase(f.getTipoSolicitacao())) {
+            msg = String.format(Locale.getDefault(),
+                    "Status: %s\nTipo: Venda de Férias (Abono Pecuniário)\nPeríodo Aquisitivo: %s\nQuantidade: %d dias\n\nObservações:\n%s",
+                    st, f.getPeriodoAquisitivo() != null ? f.getPeriodoAquisitivo() : "--", f.getQuantidadeDias(), obs);
+        } else {
+            String dIni = f.getDataInicioExibicao() != null ? f.getDataInicioExibicao() : f.getDataInicio();
+            String dFim = f.getDataFimExibicao() != null ? f.getDataFimExibicao() : f.getDataFim();
+            msg = String.format(Locale.getDefault(),
+                    "Status: %s\nTipo: Solicitação de Férias\nPeríodo: %s a %s (%d dias)\n\nObservações:\n%s",
+                    st, dIni != null ? dIni : "--", dFim != null ? dFim : "--", f.getQuantidadeDias(), obs);
+        }
+
+        if ("RECUSADO".equalsIgnoreCase(st) && !res.isEmpty()) {
+            msg += "\n\nMotivo da Recusa (RH):\n" + res;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Detalhes da Solicitação de Férias")
+                .setMessage(msg)
+                .setPositiveButton("FECHAR", null)
+                .show();
+    }
+
+    private void exibirLoading(boolean carregando) {
+        if (progressBarFerias != null) {
+            progressBarFerias.setVisibility(carregando ? View.VISIBLE : View.GONE);
+        }
+        if (rvHistoricoFerias != null) {
+            rvHistoricoFerias.setVisibility(carregando ? View.GONE : View.VISIBLE);
+        }
+        if (carregando && tvEmptyStateFerias != null) {
+            tvEmptyStateFerias.setVisibility(View.GONE);
         }
     }
 
-    private void validarEEnviarSolicitacaoFerias() {
-        if (etDataInicioFerias == null || etDataFimFerias == null || etObservacoesFerias == null) return;
-
-        String obs = etObservacoesFerias.getText() != null ? etObservacoesFerias.getText().toString().trim() : "";
-
-        if (dataInicioTecnica.isEmpty()) {
-            etDataInicioFerias.setError("Selecione a data de início das férias.");
-            etDataInicioFerias.requestFocus();
-            return;
+    private void atualizarEmptyState(boolean vazia) {
+        if (tvEmptyStateFerias != null) {
+            tvEmptyStateFerias.setText("Nenhuma solicitação de férias encontrada.");
+            tvEmptyStateFerias.setVisibility(vazia ? View.VISIBLE : View.GONE);
         }
-
-        if (dataFimTecnica.isEmpty()) {
-            etDataFimFerias.setError("Selecione a data de término das férias.");
-            etDataFimFerias.requestFocus();
-            return;
-        }
-
-        if (quantidadeDiasCalculada <= 0) {
-            etDataFimFerias.setError("A data final deve ser posterior ou igual à data de início.");
-            etDataFimFerias.requestFocus();
-            return;
-        }
-
-        if (btnSolicitarFolgaFerias != null) btnSolicitarFolgaFerias.setEnabled(false);
-        if (progressBarFerias != null) progressBarFerias.setVisibility(View.VISIBLE);
-
-        feriasDAO.verificarExisteSolicitacaoPendente(uidFuncionario, dataInicioTecnica, dataFimTecnica)
-                .addOnSuccessListener(jaExiste -> {
-                    if (jaExiste) {
-                        if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                        if (btnSolicitarFolgaFerias != null) btnSolicitarFolgaFerias.setEnabled(true);
-
-                        new AlertDialog.Builder(this)
-                                .setTitle("Solicitação Duplicada")
-                                .setMessage("Você já possui uma solicitação de férias pendente para este período. Aguarde a análise do RH.")
-                                .setPositiveButton("OK", null)
-                                .show();
-                        return;
-                    }
-
-                    Ferias ferias = new Ferias();
-                    ferias.setFuncionarioId(uidFuncionario);
-                    ferias.setEmpresaId(empresaIdFuncionario);
-                    ferias.setNomeFuncionario(nomeFuncionario);
-                    ferias.setDataInicio(dataInicioTecnica);
-                    ferias.setDataFim(dataFimTecnica);
-                    ferias.setDataInicioExibicao(dataInicioExibicao);
-                    ferias.setDataFimExibicao(dataFimExibicao);
-                    ferias.setQuantidadeDias(quantidadeDiasCalculada);
-                    ferias.setObservacoes(obs);
-
-                    feriasDAO.criarSolicitacao(ferias)
-                            .addOnSuccessListener(id -> {
-                                if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                                new AlertDialog.Builder(this)
-                                        .setTitle("Solicitação de Férias Enviada")
-                                        .setMessage("Sua solicitação de férias para " + dataInicioExibicao + " a " + dataFimExibicao +
-                                                " (" + quantidadeDiasCalculada + " dias) foi enviada com sucesso ao RH!")
-                                        .setPositiveButton("OK", (dialog, which) -> finish())
-                                        .setCancelable(false)
-                                        .show();
-                            })
-                            .addOnFailureListener(e -> {
-                                if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                                if (btnSolicitarFolgaFerias != null) btnSolicitarFolgaFerias.setEnabled(true);
-                                Toast.makeText(this, "Falha ao enviar solicitação: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
-                            });
-                })
-                .addOnFailureListener(e -> {
-                    if (progressBarFerias != null) progressBarFerias.setVisibility(View.GONE);
-                    if (btnSolicitarFolgaFerias != null) btnSolicitarFolgaFerias.setEnabled(true);
-                    Toast.makeText(this, "Erro de conexão: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
-                });
     }
 }

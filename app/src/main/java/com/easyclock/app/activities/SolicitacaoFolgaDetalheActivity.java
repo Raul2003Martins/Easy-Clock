@@ -128,6 +128,10 @@ public class SolicitacaoFolgaDetalheActivity extends AppCompatActivity {
                     if ("APROVADO".equalsIgnoreCase(f.getStatus()) || "RECUSADO".equalsIgnoreCase(f.getStatus())) {
                         if (btnConcederFolga != null) btnConcederFolga.setEnabled(false);
                         if (btnNaoConcederFolga != null) btnNaoConcederFolga.setEnabled(false);
+                    } else if (rhUid != null && rhUid.equalsIgnoreCase(f.getFuncionarioId())) {
+                        if (btnConcederFolga != null) btnConcederFolga.setEnabled(false);
+                        if (btnNaoConcederFolga != null) btnNaoConcederFolga.setEnabled(false);
+                        Toast.makeText(this, "A solicitação do próprio RH necessita da análise de outro RH autorizado da empresa.", Toast.LENGTH_LONG).show();
                     }
                 })
                 .addOnFailureListener(e -> Toast.makeText(this, "Erro ao carregar solicitação de férias.", Toast.LENGTH_SHORT).show());
