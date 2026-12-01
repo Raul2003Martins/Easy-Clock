@@ -1831,6 +1831,7 @@ async function main() {
         const promise = dbRhA.collection("funcionario").doc(funcAUid).update({
           status: "DESLIGADO",
           desligadoPorRh: rhAUid,
+          desligadoEm: serverTimestamp(),
         });
 
         await assertSucceeds(promise);

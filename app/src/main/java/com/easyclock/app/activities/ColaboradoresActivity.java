@@ -417,10 +417,10 @@ public class ColaboradoresActivity extends AppCompatActivity {
                 })
                 .addOnFailureListener(e -> {
                     exibirLoading(false);
-                    String msg = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Erro ao desligar funcionário.";
+                    Log.e("ColaboradoresActivity", "Erro ao desligar funcionário UID=" + funcionario.getUid() + ": ", e);
                     new AlertDialog.Builder(this)
-                            .setTitle("Falha ao Desligar Funcionário")
-                            .setMessage(msg)
+                            .setTitle("Falha no Desligamento")
+                            .setMessage("Não foi possível desligar o funcionário. Verifique suas permissões e tente novamente.")
                             .setPositiveButton("OK", null)
                             .show();
                 });
