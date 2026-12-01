@@ -131,6 +131,10 @@ public class SolicitacaoAjusteDetalheActivity extends AppCompatActivity {
                     if ("APROVADO".equalsIgnoreCase(a.getStatus()) || "RECUSADO".equalsIgnoreCase(a.getStatus())) {
                         if (btnConfirmarAjuste != null) btnConfirmarAjuste.setEnabled(false);
                         if (btnNaoConcederAjuste != null) btnNaoConcederAjuste.setEnabled(false);
+                    } else if (rhUid != null && rhUid.equalsIgnoreCase(a.getFuncionarioId())) {
+                        if (btnConfirmarAjuste != null) btnConfirmarAjuste.setEnabled(false);
+                        if (btnNaoConcederAjuste != null) btnNaoConcederAjuste.setEnabled(false);
+                        Toast.makeText(this, "A solicitação do próprio RH necessita da análise de outro RH autorizado da empresa.", Toast.LENGTH_LONG).show();
                     }
                 })
                 .addOnFailureListener(e -> Toast.makeText(this, "Erro ao carregar detalhes da solicitação.", Toast.LENGTH_SHORT).show());

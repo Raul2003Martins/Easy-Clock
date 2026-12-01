@@ -86,6 +86,14 @@ public class AjustePontoActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (uidFuncionario != null && empresaIdFuncionario != null) {
+            carregarHistoricoSolicitacoesPessoais();
+        }
+    }
+
     private void carregarEValidarUsuario() {
         uidFuncionario = autenticacaoService.getUidAtual();
         if (uidFuncionario == null) {
@@ -98,9 +106,22 @@ public class AjustePontoActivity extends AppCompatActivity {
 
         funcionarioDAO.buscarPorUid(uidFuncionario)
                 .addOnSuccessListener(func -> {
-                    if (func == null || "DESLIGADO".equalsIgnoreCase(func.getStatus())) {
+                    if (func == null) {
+                        exibirLoading(false);
+                        finish();
+                        return;
+                    }
+
+                    if ("DESLIGADO".equalsIgnoreCase(func.getStatus())) {
                         exibirLoading(false);
                         Toast.makeText(this, "Seu vínculo com a empresa foi encerrado. Entre em contato com o RH.", Toast.LENGTH_LONG).show();
+                        finish();
+                        return;
+                    }
+
+                    if (!"ATIVO".equalsIgnoreCase(func.getStatus())) {
+                        exibirLoading(false);
+                        Toast.makeText(this, "Apenas funcionários ativos podem solicitar ajustes.", Toast.LENGTH_SHORT).show();
                         finish();
                         return;
                     }
@@ -118,11 +139,11 @@ public class AjustePontoActivity extends AppCompatActivity {
     }
 
     private void carregarHistoricoSolicitacoesPessoais() {
-        if (uidFuncionario == null) return;
+        if (uidFuncionario == null || empresaIdFuncionario == null) return;
 
         exibirLoading(true);
 
-        ajustePontoDAO.listarPorFuncionario(uidFuncionario)
+        ajustePontoDAO.listarPorFuncionarioEEmpresa(uidFuncionario, empresaIdFuncionario)
                 .addOnSuccessListener(lista -> {
                     exibirLoading(false);
 

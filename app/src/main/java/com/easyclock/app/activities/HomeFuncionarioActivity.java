@@ -82,10 +82,28 @@ public class HomeFuncionarioActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        verificarStatusSessaoAtiva();
         sincronizarHorarioComServidor();
         if (clockHandler != null && clockRunnable != null) {
             clockHandler.removeCallbacks(clockRunnable);
             clockHandler.post(clockRunnable);
+        }
+    }
+
+    private void verificarStatusSessaoAtiva() {
+        String uid = autenticacaoService.getUidAtual();
+        if (uid != null) {
+            funcionarioDAO.buscarPorUid(uid)
+                    .addOnSuccessListener(func -> {
+                        if (func == null || "DESLIGADO".equalsIgnoreCase(func.getStatus())) {
+                            com.google.firebase.auth.FirebaseAuth.getInstance().signOut();
+                            android.widget.Toast.makeText(this, "Seu vínculo com a empresa foi encerrado. Entre em contato com o RH.", android.widget.Toast.LENGTH_LONG).show();
+                            Intent intent = new Intent(HomeFuncionarioActivity.this, LoginActivity.class);
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                            startActivity(intent);
+                            finish();
+                        }
+                    });
         }
     }
 

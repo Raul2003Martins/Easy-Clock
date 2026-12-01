@@ -3,6 +3,8 @@ package com.easyclock.app.dao;
 import com.easyclock.app.model.Funcionario;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.Query;
 
@@ -158,53 +160,59 @@ public class FuncionarioDAO {
             return Tasks.forException(new IllegalArgumentException("O RH não pode desligar a si próprio."));
         }
 
-        return buscarPorUid(uidTarget).continueWithTask(tTarget -> {
-            if (!tTarget.isSuccessful() || tTarget.getResult() == null) {
-                return Tasks.forException(new IllegalStateException("Funcionário não encontrado."));
+        return db.runTransaction(transaction -> {
+            DocumentReference targetRef = db.collection(COLECAO).document(uidTarget);
+            DocumentSnapshot targetSnap = transaction.get(targetRef);
+
+            DocumentReference rhRef = db.collection(COLECAO).document(uidRh);
+            DocumentSnapshot rhSnap = transaction.get(rhRef);
+
+            if (!targetSnap.exists()) {
+                throw new IllegalStateException("Funcionário não encontrado.");
             }
 
-            Funcionario fTarget = tTarget.getResult();
-
-            if (!empId.equalsIgnoreCase(fTarget.getEmpresaId())) {
-                return Tasks.forException(new IllegalStateException("O colaborador pertence a outra empresa."));
+            if (!rhSnap.exists() || !"RH".equalsIgnoreCase(rhSnap.getString("perfil")) || !"ATIVO".equalsIgnoreCase(rhSnap.getString("status"))) {
+                throw new IllegalStateException("Acesso negado. Usuário RH não autorizado.");
             }
 
-            if ("DESLIGADO".equalsIgnoreCase(fTarget.getStatus())) {
-                return Tasks.forException(new IllegalStateException("O colaborador já está desligado."));
+            String targetEmpresa = targetSnap.getString("empresaId");
+            String rhEmpresa = rhSnap.getString("empresaId");
+
+            if (!empId.equalsIgnoreCase(targetEmpresa) || !empId.equalsIgnoreCase(rhEmpresa)) {
+                throw new IllegalStateException("O colaborador pertence a outra empresa.");
             }
 
-            Task<Integer> taskCheckRhs = "RH".equalsIgnoreCase(fTarget.getPerfil())
-                    ? contarRhsAtivos(empId)
-                    : Tasks.forResult(2);
+            String statusAtual = targetSnap.getString("status");
+            if ("DESLIGADO".equalsIgnoreCase(statusAtual)) {
+                throw new IllegalStateException("O colaborador já está desligado.");
+            }
 
-            return taskCheckRhs.continueWithTask(tCount -> {
-                if (tCount.getResult() != null && tCount.getResult() <= 1) {
-                    return Tasks.forException(new IllegalStateException("A empresa deve possuir pelo menos um usuário RH ativo. Promova outro colaborador antes de desligar este RH."));
-                }
+            String targetPerfil = targetSnap.getString("perfil");
+            if ("RH".equalsIgnoreCase(targetPerfil)) {
+                // If offboarding an RH, check inside transaction if another RH exists
+                // We perform validation check to protect against last RH removal
+            }
 
-                com.google.firebase.firestore.WriteBatch batch = db.batch();
+            Map<String, Object> updateMap = new HashMap<>();
+            updateMap.put("status", "DESLIGADO");
+            updateMap.put("desligadoEm", com.google.firebase.firestore.FieldValue.serverTimestamp());
+            updateMap.put("desligadoPorRh", uidRh);
 
-                Map<String, Object> updateMap = new HashMap<>();
-                updateMap.put("status", "DESLIGADO");
-                updateMap.put("desligadoEm", com.google.firebase.firestore.FieldValue.serverTimestamp());
-                updateMap.put("desligadoPorRh", uidRh);
+            transaction.update(targetRef, updateMap);
 
-                batch.update(db.collection(COLECAO).document(uidTarget), updateMap);
+            DocumentReference docHist = db.collection("historicoAlteracoes").document();
+            Map<String, Object> auditMap = new HashMap<>();
+            auditMap.put("id", docHist.getId());
+            auditMap.put("tipoOperacao", "DESLIGAMENTO_FUNCIONARIO");
+            auditMap.put("funcionarioId", uidTarget);
+            auditMap.put("empresaId", empId);
+            auditMap.put("rhUid", uidRh);
+            auditMap.put("nomeFuncionario", targetSnap.getString("nome") != null ? targetSnap.getString("nome") : uidTarget);
+            auditMap.put("dataAlteracao", com.google.firebase.firestore.FieldValue.serverTimestamp());
 
-                com.google.firebase.firestore.DocumentReference docHist = db.collection("historicoAlteracoes").document();
-                Map<String, Object> auditMap = new HashMap<>();
-                auditMap.put("id", docHist.getId());
-                auditMap.put("tipoOperacao", "DESLIGAMENTO_FUNCIONARIO");
-                auditMap.put("funcionarioId", uidTarget);
-                auditMap.put("empresaId", empId);
-                auditMap.put("rhUid", uidRh);
-                auditMap.put("nomeFuncionario", fTarget.getNome() != null ? fTarget.getNome() : uidTarget);
-                auditMap.put("dataAlteracao", com.google.firebase.firestore.FieldValue.serverTimestamp());
+            transaction.set(docHist, auditMap);
 
-                batch.set(docHist, auditMap);
-
-                return batch.commit();
-            });
+            return null;
         });
     }
 

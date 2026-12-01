@@ -230,8 +230,9 @@ service cloud.firestore {
 
       allow update: if isRhAtivo() &&
         resource.data.empresaId == getFuncionarioData().empresaId &&
+        resource.data.funcionarioId != request.auth.uid &&
         resource.data.status == "PENDENTE" &&
-        request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'dataResposta', 'rhUid', 'respostaRh']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dataResposta', 'rhUid', 'respostaRh']) &&
         request.resource.data.status in ['APROVADO', 'RECUSADO'] &&
         request.resource.data.rhUid == request.auth.uid;
 
@@ -254,8 +255,9 @@ service cloud.firestore {
 
       allow update: if isRhAtivo() &&
         resource.data.empresaId == getFuncionarioData().empresaId &&
+        resource.data.funcionarioId != request.auth.uid &&
         resource.data.status == "PENDENTE" &&
-        request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'dataResposta', 'rhUid', 'respostaRh']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dataResposta', 'rhUid', 'respostaRh']) &&
         request.resource.data.status in ['APROVADO', 'RECUSADO'] &&
         request.resource.data.rhUid == request.auth.uid;
 
@@ -370,7 +372,11 @@ service cloud.firestore {
           (
             (
               request.auth.uid != uid &&
-              request.resource.data.status == "DESLIGADO"
+              resource.data.status in ['ATIVO', 'PENDENTE_APROVACAO'] &&
+              request.resource.data.status == "DESLIGADO" &&
+              request.resource.data.desligadoPorRh == request.auth.uid &&
+              request.resource.data.desligadoEm == request.time &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'desligadoEm', 'desligadoPorRh'])
             ) ||
             request.resource.data.diff(resource.data).affectedKeys().hasAny(['solicitacaoRecadastroAutorizada', 'solicitacaoRecadastroPendente']) ||
             (
