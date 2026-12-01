@@ -98,19 +98,33 @@ service cloud.firestore {
         resource == null ?
           isRhAtivo() :
           (
-            isOwner(resource.data.funcionarioId) ||
+            (isOwner(resource.data.funcionarioId) && (!('status' in resource.data) || resource.data.status != "CANCELADO")) ||
             (isRhAtivo() && resource.data.empresaId == getFuncionarioData().empresaId)
           )
       );
 
-      allow list: if isOwner(resource.data.funcionarioId) ||
+      allow list: if (isOwner(resource.data.funcionarioId) && (!('status' in resource.data) || resource.data.status != "CANCELADO")) ||
         (isRhAtivo() && resource.data.empresaId == getFuncionarioData().empresaId);
 
-      allow create, update: if isRhAtivo() &&
+      allow create: if isRhAtivo() &&
         request.resource.data.empresaId == getFuncionarioData().empresaId &&
         request.resource.data.rhUid == request.auth.uid &&
         exists(/databases/$(database)/documents/funcionario/$(request.resource.data.funcionarioId)) &&
         get(/databases/$(database)/documents/funcionario/$(request.resource.data.funcionarioId)).data.empresaId == getFuncionarioData().empresaId;
+
+      allow update: if isRhAtivo() &&
+        resource.data.empresaId == getFuncionarioData().empresaId &&
+        (
+          (
+            request.resource.data.status == "CANCELADO" &&
+            request.resource.data.canceladoPorRh == request.auth.uid &&
+            request.resource.data.canceladoEm == request.time &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'canceladoEm', 'canceladoPorRh', 'motivoCancelamento'])
+          ) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasAny(['nomeArquivo', 'tamanhoBytes', 'caminhoStorage', 'downloadUrl', 'uriLocal', 'conteudoBase64', 'status'])
+          )
+        );
 
       allow delete: if false;
     }
@@ -397,9 +411,14 @@ service cloud.firestore {
               )
             ) ||
             (
-              request.resource.data.diff(resource.data).affectedKeys().hasAny(['setorId', 'perfil']) &&
-              request.resource.data.perfil in ['FUNCIONARIO', 'RH'] &&
-              request.resource.data.empresaId == resource.data.empresaId
+              request.resource.data.diff(resource.data).affectedKeys().hasAny(['nome', 'cargo', 'matricula', 'setorId', 'perfil']) &&
+              resource.data.status != "DESLIGADO" &&
+              request.resource.data.status == resource.data.status &&
+              request.resource.data.empresaId == resource.data.empresaId &&
+              (
+                request.auth.uid != uid ||
+                request.resource.data.perfil == resource.data.perfil
+              )
             )
           )
         )

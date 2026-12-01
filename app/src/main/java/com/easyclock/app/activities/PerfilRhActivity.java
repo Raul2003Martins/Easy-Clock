@@ -91,6 +91,14 @@ public class PerfilRhActivity extends AppCompatActivity {
                 finish();
             });
         }
+
+        MaterialButton btnGerenciarHoleritesRh = findViewById(R.id.btnGerenciarHoleritesRh);
+        if (btnGerenciarHoleritesRh != null) {
+            btnGerenciarHoleritesRh.setOnClickListener(v -> {
+                Intent intent = new Intent(PerfilRhActivity.this, HoleriteRhActivity.class);
+                startActivity(intent);
+            });
+        }
     }
 
     private void configurarListeners() {

@@ -83,7 +83,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <!-- Linha 1: Solicitações de Férias e Ajustes de Ponto (Sem ícones) -->
+        <!-- Linha 1: VER FÉRIAS e VER AJUSTES DE PONTO -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -123,7 +123,7 @@
                 app:cornerRadius="6dp" />
         </LinearLayout>
 
-        <!-- Linha 2: Justificativas, Banco de Horas e Holerite (Com ícones) -->
+        <!-- Linha 2: VISUALIZAR JUSTIFICATIVAS e EDITAR BANCO DE HORAS -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -133,8 +133,8 @@
                 android:id="@+id/btnVisualizarJustificativas"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginEnd="2dp"
+                android:layout_height="50dp"
+                android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -149,30 +149,14 @@
                 android:id="@+id/btnEditarBancoHoras"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginHorizontal="2dp"
+                android:layout_height="50dp"
+                android:layout_marginStart="3dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:paddingHorizontal="2dp"
                 android:paddingVertical="0dp"
                 android:text="@string/editar_banco_horas"
-                android:textSize="11sp"
-                app:cornerRadius="6dp"
-                app:iconGravity="textTop" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnGerarHolerite"
-                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="2dp"
-                android:layout_weight="1"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="2dp"
-                android:paddingVertical="0dp"
-                android:text="@string/gerar_holerite"
                 android:textSize="11sp"
                 app:cornerRadius="6dp"
                 app:iconGravity="textTop" />

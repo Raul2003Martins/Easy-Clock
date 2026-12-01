@@ -120,15 +120,6 @@ public class EspelhoPontoFuncionarioActivity extends AppCompatActivity {
                 startActivity(intent);
             });
         }
-
-        MaterialButton btnGerarHolerite = findViewById(R.id.btnGerarHolerite);
-        if (btnGerarHolerite != null) {
-            btnGerarHolerite.setOnClickListener(v -> {
-                Intent intent = new Intent(EspelhoPontoFuncionarioActivity.this, HoleriteRhActivity.class);
-                if (funcionarioUid != null) intent.putExtra("funcionarioUid", funcionarioUid);
-                startActivity(intent);
-            });
-        }
     }
 
     private void carregarEValidarRh() {

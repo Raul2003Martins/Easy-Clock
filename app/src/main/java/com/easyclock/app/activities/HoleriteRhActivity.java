@@ -3,6 +3,13 @@ package com.easyclock.app.activities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -10,8 +17,11 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.easyclock.app.R;
+import com.easyclock.app.adapters.HoleriteRhAdapter;
 import com.easyclock.app.dao.FuncionarioDAO;
 import com.easyclock.app.dao.HoleriteDAO;
 import com.easyclock.app.model.AnexoItem;
@@ -25,32 +35,36 @@ import com.google.android.material.textfield.TextInputEditText;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 public class HoleriteRhActivity extends AppCompatActivity {
 
     private static final String TAG = "HoleriteRhActivity";
 
-    private MaterialToolbar toolbarHoleriteRh;
-    private TextView tvInstrucaoHoleriteRh;
-    private TextInputEditText etNomeFuncionarioHolerite;
-    private TextInputEditText etSetorHolerite;
-    private TextInputEditText etAnoHolerite;
-    private TextView tvNomeArquivoAnexo;
-    private MaterialButton btnSelecionarArquivo;
-    private MaterialButton btnAnexarEConfirmarHolerite;
+    private ProgressBar progressBarHoleritesRh;
+    private Spinner spFuncionariosHoleriteRh;
+    private TextView tvEmptyStateHoleritesRh;
+    private RecyclerView rvHistoricoHoleritesRh;
+    private MaterialButton btnAbrirModalEnviarHolerite;
 
     private AutenticacaoService autenticacaoService;
     private FuncionarioDAO funcionarioDAO;
     private HoleriteDAO holeriteDAO;
+    private HoleriteRhAdapter holeriteRhAdapter;
 
     private String rhUid;
     private String empresaIdRh;
-    private String targetFuncionarioUid;
+    private String targetFuncionarioUidInitial;
+
+    private final List<Funcionario> listaFuncionarios = new ArrayList<>();
     private Funcionario funcionarioSelecionado;
 
     private Uri pdfSelecionadoUri;
     private AnexoItem anexoPdfInfo;
+    private TextView tvNomeArquivoPdfModalRef;
 
     private final ActivityResultLauncher<String[]> openDocumentLauncher =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
@@ -69,13 +83,7 @@ public class HoleriteRhActivity extends AppCompatActivity {
         holeriteDAO = new HoleriteDAO();
 
         if (getIntent() != null && getIntent().hasExtra("funcionarioUid")) {
-            targetFuncionarioUid = getIntent().getStringExtra("funcionarioUid");
-        }
-
-        if (targetFuncionarioUid == null || targetFuncionarioUid.trim().isEmpty()) {
-            Toast.makeText(this, "Funcionário destinatário não especificado.", Toast.LENGTH_SHORT).show();
-            finish();
-            return;
+            targetFuncionarioUidInitial = getIntent().getStringExtra("funcionarioUid");
         }
 
         inicializarComponentes();
@@ -83,36 +91,38 @@ public class HoleriteRhActivity extends AppCompatActivity {
     }
 
     private void inicializarComponentes() {
-        toolbarHoleriteRh = findViewById(R.id.toolbarHoleriteRh);
+        MaterialToolbar toolbarHoleriteRh = findViewById(R.id.toolbarHoleriteRh);
         if (toolbarHoleriteRh != null) {
             toolbarHoleriteRh.setNavigationOnClickListener(v -> finish());
-            toolbarHoleriteRh.setTitle("ANEXAR HOLERITE (PDF)");
+            toolbarHoleriteRh.setTitle("Gerenciar Holerites");
         }
 
-        tvInstrucaoHoleriteRh = findViewById(R.id.tvInstrucaoHoleriteRh);
-        if (tvInstrucaoHoleriteRh != null) {
-            tvInstrucaoHoleriteRh.setText("Confira o colaborador, selecione o ano e o mês de referência para anexar o arquivo PDF do holerite:");
+        progressBarHoleritesRh = findViewById(R.id.progressBarHoleritesRh);
+        spFuncionariosHoleriteRh = findViewById(R.id.spFuncionariosHoleriteRh);
+        tvEmptyStateHoleritesRh = findViewById(R.id.tvEmptyStateHoleritesRh);
+        rvHistoricoHoleritesRh = findViewById(R.id.rvHistoricoHoleritesRh);
+        btnAbrirModalEnviarHolerite = findViewById(R.id.btnAbrirModalEnviarHolerite);
+
+        holeriteRhAdapter = new HoleriteRhAdapter(new HoleriteRhAdapter.OnHoleriteRhActionListener() {
+            @Override
+            public void onVisualizar(Holerite holerite) {
+                abrirHoleritePdf(holerite);
+            }
+
+            @Override
+            public void onCancelar(Holerite holerite) {
+                exibirDialogoCancelarHolerite(holerite);
+            }
+        });
+
+        if (rvHistoricoHoleritesRh != null) {
+            rvHistoricoHoleritesRh.setLayoutManager(new LinearLayoutManager(this));
+            rvHistoricoHoleritesRh.setAdapter(holeriteRhAdapter);
         }
 
-        etNomeFuncionarioHolerite = findViewById(R.id.etNomeFuncionarioHolerite);
-        etSetorHolerite = findViewById(R.id.etSetorHolerite);
-        etAnoHolerite = findViewById(R.id.etAnoHolerite);
-
-        tvNomeArquivoAnexo = findViewById(R.id.tvNomeArquivoAnexo);
-        btnSelecionarArquivo = findViewById(R.id.btnSelecionarArquivo);
-        btnAnexarEConfirmarHolerite = findViewById(R.id.btnAnexarEConfirmarHolerite);
-
-        if (etAnoHolerite != null) {
-            int currentYear = Calendar.getInstance().get(Calendar.YEAR);
-            etAnoHolerite.setText(String.valueOf(currentYear));
-        }
-
-        if (btnSelecionarArquivo != null) {
-            btnSelecionarArquivo.setOnClickListener(v -> openDocumentLauncher.launch(new String[]{"application/pdf"}));
-        }
-
-        if (btnAnexarEConfirmarHolerite != null) {
-            btnAnexarEConfirmarHolerite.setOnClickListener(v -> validarEAnexarHolerite());
+        if (btnAbrirModalEnviarHolerite != null) {
+            btnAbrirModalEnviarHolerite.setEnabled(false);
+            btnAbrirModalEnviarHolerite.setOnClickListener(v -> abrirModalEnviarHolerite());
         }
     }
 
@@ -124,118 +134,240 @@ public class HoleriteRhActivity extends AppCompatActivity {
             return;
         }
 
+        exibirLoading(true);
+
         funcionarioDAO.buscarPorUid(rhUid)
                 .addOnSuccessListener(func -> {
                     if (func == null || !"RH".equalsIgnoreCase(func.getPerfil()) || !"ATIVO".equalsIgnoreCase(func.getStatus())) {
+                        exibirLoading(false);
                         Toast.makeText(this, "Acesso negado. Apenas RH ativo pode gerenciar holerites.", Toast.LENGTH_SHORT).show();
                         finish();
                         return;
                     }
 
                     empresaIdRh = func.getEmpresaId();
-                    carregarFuncionarioDestinatario();
+                    carregarListaFuncionariosEmpresa();
                 })
                 .addOnFailureListener(e -> {
+                    exibirLoading(false);
                     Toast.makeText(this, "Erro ao carregar perfil do RH.", Toast.LENGTH_SHORT).show();
                     finish();
                 });
     }
 
-    private void carregarFuncionarioDestinatario() {
-        if (empresaIdRh == null || empresaIdRh.trim().isEmpty() || targetFuncionarioUid == null) return;
+    private void carregarListaFuncionariosEmpresa() {
+        if (empresaIdRh == null || empresaIdRh.trim().isEmpty()) return;
 
-        funcionarioDAO.buscarPorUid(targetFuncionarioUid)
-                .addOnSuccessListener(f -> {
-                    if (f == null || !"ATIVO".equalsIgnoreCase(f.getStatus()) || !empresaIdRh.equalsIgnoreCase(f.getEmpresaId())) {
-                        Toast.makeText(this, "Funcionário destinatário não encontrado ou de outra empresa.", Toast.LENGTH_LONG).show();
-                        finish();
-                        return;
-                    }
-
-                    funcionarioSelecionado = f;
-
-                    if (etNomeFuncionarioHolerite != null) {
-                        String cargoStr = f.getCargo() != null && !f.getCargo().isEmpty() ? " (" + f.getCargo() + ")" : "";
-                        etNomeFuncionarioHolerite.setText((f.getNome() != null ? f.getNome() : "Sem Nome") + cargoStr);
-                    }
-
-                    if (etSetorHolerite != null) {
-                        etSetorHolerite.setText(f.getSetorId() != null ? f.getSetorId() : "Geral");
-                    }
-
-                    verificarECancelarHoleriteExistente(f);
-                })
-                .addOnFailureListener(e -> {
-                    Toast.makeText(this, "Erro ao carregar dados do funcionário destinatário.", Toast.LENGTH_SHORT).show();
-                    finish();
-                });
-    }
-
-    private void verificarECancelarHoleriteExistente(Funcionario f) {
-        if (f == null || f.getUid() == null) return;
-
-        holeriteDAO.listarPorEmpresa(empresaIdRh)
+        funcionarioDAO.listarPorEmpresa(empresaIdRh)
                 .addOnSuccessListener(lista -> {
-                    if (lista == null) return;
-                    Holerite holeriteAtivoRecente = null;
-                    long max48hMs = 48L * 60L * 60L * 1000L;
-                    long agoraMs = System.currentTimeMillis();
+                    exibirLoading(false);
 
-                    for (Holerite h : lista) {
-                        if (h != null && f.getUid().equals(h.getFuncionarioId()) && !"CANCELADO".equalsIgnoreCase(h.getStatus())) {
-                            long criadoMs = h.getCriadoEm() != null ? h.getCriadoEm().toDate().getTime() : agoraMs;
-                            if ((agoraMs - criadoMs) < max48hMs) {
-                                holeriteAtivoRecente = h;
-                                break;
+                    listaFuncionarios.clear();
+                    if (lista != null) {
+                        for (Funcionario f : lista) {
+                            if (f != null && f.getUid() != null) {
+                                listaFuncionarios.add(f);
                             }
                         }
                     }
 
-                    if (holeriteAtivoRecente != null && toolbarHoleriteRh != null) {
-                        final Holerite hTarget = holeriteAtivoRecente;
-                        toolbarHoleriteRh.inflateMenu(R.menu.menu_filtro_colaboradores);
-                        toolbarHoleriteRh.getMenu().clear();
-                        toolbarHoleriteRh.getMenu().add("CANCELAR HOLERITE").setOnMenuItemClickListener(item -> {
-                            exibirDialogoCancelarHolerite(hTarget);
-                            return true;
-                        });
+                    // Ordenar por nome alfabético
+                    Collections.sort(listaFuncionarios, Comparator.comparing(f -> (f.getNome() != null ? f.getNome().toLowerCase() : "")));
+
+                    List<String> nomesSpinner = new ArrayList<>();
+                    nomesSpinner.add("Selecione o funcionário");
+
+                    int preSelectIndex = 0;
+                    for (int i = 0; i < listaFuncionarios.size(); i++) {
+                        Funcionario f = listaFuncionarios.get(i);
+                        String rotulo = (f.getNome() != null ? f.getNome() : "Sem nome");
+                        if ("DESLIGADO".equalsIgnoreCase(f.getStatus())) {
+                            rotulo += " (Desligado)";
+                        }
+                        nomesSpinner.add(rotulo);
+
+                        if (targetFuncionarioUidInitial != null && targetFuncionarioUidInitial.equals(f.getUid())) {
+                            preSelectIndex = i + 1;
+                        }
                     }
+
+                    ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(HoleriteRhActivity.this, android.R.layout.simple_spinner_item, nomesSpinner);
+                    spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+
+                    if (spFuncionariosHoleriteRh != null) {
+                        spFuncionariosHoleriteRh.setAdapter(spinnerAdapter);
+                        spFuncionariosHoleriteRh.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                            @Override
+                            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                                if (position > 0 && position - 1 < listaFuncionarios.size()) {
+                                    funcionarioSelecionado = listaFuncionarios.get(position - 1);
+                                    if (btnAbrirModalEnviarHolerite != null) {
+                                        boolean isDesligado = "DESLIGADO".equalsIgnoreCase(funcionarioSelecionado.getStatus());
+                                        btnAbrirModalEnviarHolerite.setEnabled(!isDesligado);
+                                    }
+                                    carregarHistoricoHoleritesColaborador(funcionarioSelecionado.getUid());
+                                } else {
+                                    funcionarioSelecionado = null;
+                                    if (btnAbrirModalEnviarHolerite != null) {
+                                        btnAbrirModalEnviarHolerite.setEnabled(false);
+                                    }
+                                    if (holeriteRhAdapter != null) {
+                                        holeriteRhAdapter.setLista(null);
+                                    }
+                                    atualizarEmptyState("Selecione um funcionário para consultar seus holerites.", true);
+                                }
+                            }
+
+                            @Override
+                            public void onNothingSelected(AdapterView<?> parent) {
+                            }
+                        });
+
+                        if (preSelectIndex > 0) {
+                            spFuncionariosHoleriteRh.setSelection(preSelectIndex);
+                        }
+                    }
+                })
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Erro ao carregar colaboradores: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
                 });
     }
 
-    private void exibirDialogoCancelarHolerite(Holerite h) {
-        if (h == null || rhUid == null) return;
+    private void carregarHistoricoHoleritesColaborador(String funcUid) {
+        if (funcUid == null || empresaIdRh == null) return;
 
-        final android.widget.EditText etMotivo = new android.widget.EditText(this);
-        etMotivo.setHint("Motivo do cancelamento (obrigatório)");
-        etMotivo.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        exibirLoading(true);
 
-        String mesAno = h.getMesAnoExibicao() != null ? h.getMesAnoExibicao() : (h.getMesReferencia() + "/" + h.getAnoReferencia());
+        holeriteDAO.listarPorEmpresa(empresaIdRh)
+                .addOnSuccessListener(lista -> {
+                    exibirLoading(false);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Cancelar holerite")
-                .setMessage("Tem certeza de que deseja cancelar este holerite de " + mesAno + " para " + (funcionarioSelecionado != null ? funcionarioSelecionado.getNome() : h.getFuncionarioId()) + "? O documento deixará de estar disponível para o funcionário.")
-                .setView(etMotivo)
-                .setPositiveButton("CONFIRMAR CANCELAMENTO", (dialog, which) -> {
-                    String motivoStr = etMotivo.getText() != null ? etMotivo.getText().toString().trim() : "";
-
-                    if (motivoStr.isEmpty()) {
-                        Toast.makeText(this, "Informe o motivo do cancelamento.", Toast.LENGTH_SHORT).show();
-                        return;
+                    List<Holerite> holeritesColaborador = new ArrayList<>();
+                    if (lista != null) {
+                        for (Holerite h : lista) {
+                            if (h != null && funcUid.equals(h.getFuncionarioId())) {
+                                holeritesColaborador.add(h);
+                            }
+                        }
                     }
 
-                    holeriteDAO.cancelarHolerite(h.getId(), rhUid, motivoStr)
-                            .addOnSuccessListener(unused -> {
-                                Toast.makeText(this, "Holerite cancelado com sucesso.", Toast.LENGTH_SHORT).show();
-                                finish();
-                            })
-                            .addOnFailureListener(e -> {
-                                String msg = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Erro ao cancelar holerite.";
-                                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-                            });
+                    // Ordenar por ano e mês decrescente
+                    Collections.sort(holeritesColaborador, (h1, h2) -> {
+                        int compAno = Integer.compare(h2.getAnoReferencia(), h1.getAnoReferencia());
+                        if (compAno != 0) return compAno;
+                        return Integer.compare(h2.getMesReferencia(), h1.getMesReferencia());
+                    });
+
+                    if (holeriteRhAdapter != null) {
+                        holeriteRhAdapter.setLista(holeritesColaborador);
+                    }
+
+                    boolean vazia = holeritesColaborador.isEmpty();
+                    atualizarEmptyState("Nenhum holerite enviado para este funcionário.", vazia);
                 })
-                .setNegativeButton("VOLTAR", null)
-                .show();
+                .addOnFailureListener(e -> {
+                    exibirLoading(false);
+                    Toast.makeText(this, "Erro ao carregar histórico: " + e.getLocalizedMessage(), Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    private void abrirModalEnviarHolerite() {
+        if (funcionarioSelecionado == null) {
+            Toast.makeText(this, "Selecione um funcionário destinatário.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        View dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_enviar_holerite, null);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setView(dialogView)
+                .create();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        TextInputEditText etNome = dialogView.findViewById(R.id.etNomeFuncionarioEnviarHoleriteModal);
+        Spinner spMes = dialogView.findViewById(R.id.spMesEnviarHoleriteModal);
+        TextInputEditText etAno = dialogView.findViewById(R.id.etAnoEnviarHoleriteModal);
+        MaterialButton btnSelecionarPdf = dialogView.findViewById(R.id.btnSelecionarPdfModal);
+        tvNomeArquivoPdfModalRef = dialogView.findViewById(R.id.tvNomeArquivoPdfModal);
+        MaterialButton btnCancelar = dialogView.findViewById(R.id.btnCancelarEnviarModal);
+        MaterialButton btnEnviar = dialogView.findViewById(R.id.btnEnviarHoleriteModal);
+
+        if (etNome != null) {
+            etNome.setText(funcionarioSelecionado.getNome() != null ? funcionarioSelecionado.getNome() : "");
+        }
+
+        int anoAtual = Calendar.getInstance().get(Calendar.YEAR);
+        int mesAtual = Calendar.getInstance().get(Calendar.MONTH) + 1;
+
+        if (etAno != null) {
+            etAno.setText(String.valueOf(anoAtual));
+        }
+
+        String[] mesesNomes = new String[]{"Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+                "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"};
+        ArrayAdapter<String> mesAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, mesesNomes);
+        mesAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        if (spMes != null) {
+            spMes.setAdapter(mesAdapter);
+            spMes.setSelection(mesAtual - 1);
+        }
+
+        pdfSelecionadoUri = null;
+        anexoPdfInfo = null;
+        if (tvNomeArquivoPdfModalRef != null) {
+            tvNomeArquivoPdfModalRef.setText("Nenhum arquivo PDF selecionado");
+        }
+
+        if (btnSelecionarPdf != null) {
+            btnSelecionarPdf.setOnClickListener(v -> openDocumentLauncher.launch(new String[]{"application/pdf"}));
+        }
+
+        if (btnCancelar != null) {
+            btnCancelar.setOnClickListener(v -> dialog.dismiss());
+        }
+
+        final Funcionario finalFunc = funcionarioSelecionado;
+
+        if (btnEnviar != null) {
+            btnEnviar.setOnClickListener(v -> {
+                String anoStr = etAno != null && etAno.getText() != null ? etAno.getText().toString().trim() : "";
+
+                if (anoStr.isEmpty() || !anoStr.matches("^[2-9][0-9]{3}$")) {
+                    if (etAno != null) etAno.setError("Informe um ano válido.");
+                    return;
+                }
+
+                int anoSel = Integer.parseInt(anoStr);
+                int mesSel = (spMes != null ? spMes.getSelectedItemPosition() : 0) + 1;
+                String mesNomeSel = mesesNomes[mesSel - 1];
+
+                if (pdfSelecionadoUri == null || anexoPdfInfo == null) {
+                    Toast.makeText(this, "Selecione o arquivo PDF do holerite.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                String confirmMsg = String.format(Locale.getDefault(),
+                        "Resumo do Envio:\n• Funcionário: %s\n• Competência: %s / %d\n• Arquivo: %s\n\nTem certeza de que deseja enviar este holerite para o funcionário selecionado?",
+                        finalFunc.getNome(), mesNomeSel, anoSel, anexoPdfInfo.getNomeExibicao());
+
+                new AlertDialog.Builder(this)
+                        .setTitle("Confirmar envio")
+                        .setMessage(confirmMsg)
+                        .setPositiveButton("CONFIRMAR ENVIO", (cDialog, which) -> {
+                            btnEnviar.setEnabled(false);
+                            exibirLoading(true);
+
+                            efetivarPersistenciaHolerite(dialog, finalFunc, mesSel, anoSel, mesNomeSel + " / " + anoSel, btnEnviar);
+                        })
+                        .setNegativeButton("VOLTAR", null)
+                        .show();
+            });
+        }
+
+        dialog.show();
     }
 
     private void processarPdfSelecionado(Uri uri) {
@@ -244,115 +376,34 @@ public class HoleriteRhActivity extends AppCompatActivity {
 
         if (anexoPdfInfo != null) {
             if (!anexoPdfInfo.isPdf()) {
-                Toast.makeText(this, "Por favor, selecione um arquivo válido no formato PDF.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Selecione um arquivo válido no formato PDF.", Toast.LENGTH_SHORT).show();
                 pdfSelecionadoUri = null;
                 anexoPdfInfo = null;
-                if (tvNomeArquivoAnexo != null) tvNomeArquivoAnexo.setText("Nenhum arquivo PDF selecionado");
+                if (tvNomeArquivoPdfModalRef != null) tvNomeArquivoPdfModalRef.setText("Nenhum arquivo PDF selecionado");
                 return;
             }
 
             if (anexoPdfInfo.getTamanhoBytes() > AnexoHelper.LIMITE_TAMANHO_BYTES) {
-                Toast.makeText(this, "O arquivo PDF excede o limite máximo de 10 MB.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "O arquivo PDF excede o limite de 10 MB.", Toast.LENGTH_SHORT).show();
                 pdfSelecionadoUri = null;
                 anexoPdfInfo = null;
-                if (tvNomeArquivoAnexo != null) tvNomeArquivoAnexo.setText("Nenhum arquivo PDF selecionado");
+                if (tvNomeArquivoPdfModalRef != null) tvNomeArquivoPdfModalRef.setText("Nenhum arquivo PDF selecionado");
                 return;
             }
 
-            if (tvNomeArquivoAnexo != null) {
-                tvNomeArquivoAnexo.setText(anexoPdfInfo.getNomeExibicao() + " (" + AnexoHelper.formatarTamanho(anexoPdfInfo.getTamanhoBytes()) + ")");
+            if (tvNomeArquivoPdfModalRef != null) {
+                tvNomeArquivoPdfModalRef.setText(anexoPdfInfo.getNomeExibicao() + " (" + AnexoHelper.formatarTamanho(anexoPdfInfo.getTamanhoBytes()) + ")");
             }
         }
     }
 
-    private void validarEAnexarHolerite() {
-        if (funcionarioSelecionado == null) {
-            Toast.makeText(this, "Nenhum colaborador destinatário selecionado.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        String anoStr = etAnoHolerite != null && etAnoHolerite.getText() != null ? etAnoHolerite.getText().toString().trim() : "";
-        if (anoStr.isEmpty() || !anoStr.matches("^[2-9][0-9]{3}$")) {
-            if (etAnoHolerite != null) {
-                etAnoHolerite.setError("Informe um ano válido (e.g. 2026).");
-                etAnoHolerite.requestFocus();
-            }
-            return;
-        }
-
-        int ano = Integer.parseInt(anoStr);
-        int mes = Calendar.getInstance().get(Calendar.YEAR) == ano ? (Calendar.getInstance().get(Calendar.MONTH) + 1) : 1;
-
-        if (pdfSelecionadoUri == null || anexoPdfInfo == null) {
-            Toast.makeText(this, "Por favor, selecione o arquivo PDF do holerite antes de confirmar.", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        String[] mesesNomes = new String[]{"Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-                "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"};
-
-        new AlertDialog.Builder(this)
-                .setTitle("Selecionar Mês de Referência")
-                .setSingleChoiceItems(mesesNomes, mes - 1, (dialog, which) -> {
-                    int mesSel = which + 1;
-                    dialog.dismiss();
-                    executarPersistenciaHolerite(funcionarioSelecionado, mesSel, ano, mesesNomes[which]);
-                })
-                .setNegativeButton("CANCELAR", null)
-                .show();
-    }
-
-    private void executarPersistenciaHolerite(Funcionario func, int mes, int ano, String mesNome) {
-        String mesAnoExib = mesNome + " / " + ano;
-
-        if (btnAnexarEConfirmarHolerite != null) btnAnexarEConfirmarHolerite.setEnabled(false);
-
-        Log.d(TAG, "HOLERITE_DEBUG: Checando existência prévia para " + func.getUid() + " (" + mes + "/" + ano + ")");
-
-        holeriteDAO.verificarExisteHolerite(func.getUid(), mes, ano)
-                .addOnSuccessListener(jaExiste -> {
-                    Log.d(TAG, "HOLERITE_DEBUG: Checagem concluída. Documento já existe? " + jaExiste);
-                    if (jaExiste) {
-                        new AlertDialog.Builder(this)
-                                .setTitle("Holerite Já Existente")
-                                .setMessage("Já existe um holerite cadastrado para " + func.getNome() + " referente a " + mesAnoExib + ". Deseja substituir o arquivo?")
-                                .setPositiveButton("SUBSTITUIR", (dialog, which) -> efetivarGravacaoHolerite(func, mes, ano, mesAnoExib))
-                                .setNegativeButton("CANCELAR", (dialog, which) -> {
-                                    if (btnAnexarEConfirmarHolerite != null) btnAnexarEConfirmarHolerite.setEnabled(true);
-                                })
-                                .setCancelable(false)
-                                .show();
-                    } else {
-                        efetivarGravacaoHolerite(func, mes, ano, mesAnoExib);
-                    }
-                })
-                .addOnFailureListener(e -> {
-                    if (btnAnexarEConfirmarHolerite != null) btnAnexarEConfirmarHolerite.setEnabled(true);
-
-                    Log.e(TAG, "HOLERITE_DEBUG: Erro ao verificar existência do holerite: " + e.getLocalizedMessage(), e);
-
-                    if (e instanceof com.google.firebase.firestore.FirebaseFirestoreException) {
-                        com.google.firebase.firestore.FirebaseFirestoreException fe = (com.google.firebase.firestore.FirebaseFirestoreException) e;
-                        if (fe.getCode() == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            Toast.makeText(this, "Acesso negado: Você não possui permissão para gerenciar holerites desta empresa.", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                    }
-
-                    Toast.makeText(this, "Erro de conexão ao verificar holerite: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
-                });
-    }
-
-    private void efetivarGravacaoHolerite(Funcionario func, int mes, int ano, String mesAnoExib) {
+    private void efetivarPersistenciaHolerite(AlertDialog dialog, Funcionario func, int mes, int ano, String mesAnoExib, MaterialButton btnEnviar) {
         List<AnexoItem> listaAnexos = new ArrayList<>();
         listaAnexos.add(anexoPdfInfo);
 
-        String tempHolId = func.getUid() + "_" + ano + "_" + mes;
-
-        Log.d("HOLERITE_DEBUG", String.format(
-                "HOLERITE_DEBUG: Iniciando processamento do holerite para %s (UID: %s, Empresa: %s). RH Uid: %s (Empresa RH: %s)",
-                func.getNome(), func.getUid(), func.getEmpresaId(), rhUid, empresaIdRh
-        ));
+        // Gera ID único garantindo que o holerite anterior (mesmo cancelado) seja preservado
+        String timestampUnico = String.valueOf(System.currentTimeMillis());
+        String tempHolId = func.getUid() + "_" + ano + "_" + mes + "_" + timestampUnico;
 
         AnexoHelper.processarEEnviarAnexos(this, empresaIdRh, func.getUid(), "holerite", tempHolId, listaAnexos)
                 .addOnSuccessListener(anexosProcessados -> {
@@ -375,23 +426,102 @@ public class HoleriteRhActivity extends AppCompatActivity {
 
                     holeriteDAO.salvarHolerite(h)
                             .addOnSuccessListener(id -> {
-                                Log.d("HOLERITE_DEBUG", "HOLERITE_DEBUG: Sucesso ao anexar e disponibilizar holerite em holerites/" + id);
-                                Toast.makeText(this, "Holerite PDF de " + mesAnoExib + " anexado com sucesso para " + func.getNome() + "!", Toast.LENGTH_LONG).show();
-                                finish();
+                                exibirLoading(false);
+                                dialog.dismiss();
+                                Toast.makeText(this, "Holerite de " + mesAnoExib + " enviado com sucesso para " + func.getNome() + "!", Toast.LENGTH_LONG).show();
+                                carregarHistoricoHoleritesColaborador(func.getUid());
                             })
                             .addOnFailureListener(e -> {
-                                if (btnAnexarEConfirmarHolerite != null) btnAnexarEConfirmarHolerite.setEnabled(true);
-                                Log.e("HOLERITE_DEBUG", String.format(
-                                        "HOLERITE_DEBUG: Falha ao executar CREATE/SET em holerites/%s: %s | Mensagem: %s",
-                                        tempHolId, e.getClass().getSimpleName(), e.getLocalizedMessage()
-                                ), e);
-                                Toast.makeText(this, "Falha ao salvar holerite no banco: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+                                exibirLoading(false);
+                                btnEnviar.setEnabled(true);
+                                Toast.makeText(this, "Falha ao salvar holerite: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
                             });
                 })
                 .addOnFailureListener(e -> {
-                    if (btnAnexarEConfirmarHolerite != null) btnAnexarEConfirmarHolerite.setEnabled(true);
-                    Log.e("HOLERITE_DEBUG", "HOLERITE_DEBUG: Falha no processamento do anexo PDF: " + e.getLocalizedMessage(), e);
+                    exibirLoading(false);
+                    btnEnviar.setEnabled(true);
                     Toast.makeText(this, "Erro ao processar arquivo PDF: " + e.getLocalizedMessage(), Toast.LENGTH_LONG).show();
                 });
+    }
+
+    private void abrirHoleritePdf(Holerite h) {
+        if (h == null) return;
+
+        AnexoItem item = new AnexoItem(
+                h.getId(),
+                h.getNomeArquivo() != null ? h.getNomeArquivo() : "holerite.pdf",
+                h.getMimeType() != null ? h.getMimeType() : "application/pdf",
+                h.getTamanhoBytes(),
+                h.getUriLocal()
+        );
+        item.setCaminhoStorage(h.getCaminhoStorage());
+        item.setDownloadUrl(h.getDownloadUrl());
+        item.setConteudoBase64(h.getConteudoBase64());
+
+        AnexoHelper.abrirAnexo(this, item);
+    }
+
+    private void exibirDialogoCancelarHolerite(Holerite h) {
+        if (h == null || rhUid == null) return;
+
+        final EditText etMotivo = new EditText(this);
+        etMotivo.setHint("Motivo do cancelamento (obrigatório)");
+        etMotivo.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+
+        String mesAno = h.getMesAnoExibicao() != null ? h.getMesAnoExibicao() : (h.getMesReferencia() + "/" + h.getAnoReferencia());
+        String nomeTarget = funcionarioSelecionado != null ? funcionarioSelecionado.getNome() : h.getFuncionarioId();
+
+        new AlertDialog.Builder(this)
+                .setTitle("Cancelar holerite")
+                .setMessage("Tem certeza de que deseja cancelar este holerite de " + mesAno + " para " + nomeTarget + "? O documento deixará de estar disponível para o funcionário.")
+                .setView(etMotivo)
+                .setPositiveButton("CONFIRMAR CANCELAMENTO", (cDialog, which) -> {
+                    String motivoStr = etMotivo.getText() != null ? etMotivo.getText().toString().trim() : "";
+
+                    if (motivoStr.isEmpty()) {
+                        Toast.makeText(this, "Informe o motivo do cancelamento.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+
+                    exibirLoading(true);
+
+                    holeriteDAO.cancelarHolerite(h.getId(), rhUid, motivoStr)
+                            .addOnSuccessListener(unused -> {
+                                exibirLoading(false);
+                                Toast.makeText(this, "Holerite cancelado com sucesso.", Toast.LENGTH_SHORT).show();
+                                if (funcionarioSelecionado != null) {
+                                    carregarHistoricoHoleritesColaborador(funcionarioSelecionado.getUid());
+                                }
+                            })
+                            .addOnFailureListener(e -> {
+                                exibirLoading(false);
+                                String msg = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Erro ao cancelar holerite.";
+                                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                            });
+                })
+                .setNegativeButton("VOLTAR", null)
+                .show();
+    }
+
+    private void exibirLoading(boolean carregando) {
+        if (progressBarHoleritesRh != null) {
+            progressBarHoleritesRh.setVisibility(carregando ? View.VISIBLE : View.GONE);
+        }
+        if (rvHistoricoHoleritesRh != null) {
+            rvHistoricoHoleritesRh.setVisibility(carregando ? View.GONE : View.VISIBLE);
+        }
+        if (carregando && tvEmptyStateHoleritesRh != null) {
+            tvEmptyStateHoleritesRh.setVisibility(View.GONE);
+        }
+    }
+
+    private void atualizarEmptyState(String mensagem, boolean vazia) {
+        if (tvEmptyStateHoleritesRh != null) {
+            tvEmptyStateHoleritesRh.setText(mensagem);
+            tvEmptyStateHoleritesRh.setVisibility(vazia ? View.VISIBLE : View.GONE);
+        }
+        if (rvHistoricoHoleritesRh != null) {
+            rvHistoricoHoleritesRh.setVisibility(vazia ? View.GONE : View.VISIBLE);
+        }
     }
 }

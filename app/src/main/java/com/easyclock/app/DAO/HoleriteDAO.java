@@ -35,7 +35,9 @@ public class HoleriteDAO {
         }
 
         holerite.setStatus("ATIVO");
-        String docId = holerite.getFuncionarioId().trim() + "_" + holerite.getAnoReferencia() + "_" + holerite.getMesReferencia();
+        String docId = holerite.getId() != null && !holerite.getId().trim().isEmpty() ?
+                holerite.getId().trim() :
+                (holerite.getFuncionarioId().trim() + "_" + holerite.getAnoReferencia() + "_" + holerite.getMesReferencia());
         DocumentReference docRef = db.collection(COLECAO).document(docId);
         holerite.setId(docId);
 
