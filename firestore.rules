@@ -411,7 +411,8 @@ service cloud.firestore {
               )
             ) ||
             (
-              request.resource.data.diff(resource.data).affectedKeys().hasAny(['nome', 'cargo', 'matricula', 'setorId', 'perfil']) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasAny(['nome', 'cargo', 'setorId', 'perfil']) &&
+              !('matricula' in request.resource.data.diff(resource.data).affectedKeys()) &&
               resource.data.status != "DESLIGADO" &&
               request.resource.data.status == resource.data.status &&
               request.resource.data.empresaId == resource.data.empresaId &&

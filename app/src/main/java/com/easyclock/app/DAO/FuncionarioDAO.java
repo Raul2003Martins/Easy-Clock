@@ -270,7 +270,6 @@ public class FuncionarioDAO {
             String empresaId,
             String novoNome,
             String novoCargo,
-            String novaMatricula,
             String novoSetorId,
             String novoPerfil,
             String rhUid,
@@ -285,7 +284,6 @@ public class FuncionarioDAO {
         Map<String, Object> updateFunc = new HashMap<>();
         updateFunc.put("nome", novoNome.trim());
         updateFunc.put("cargo", novoCargo != null ? novoCargo.trim() : "");
-        updateFunc.put("matricula", novaMatricula != null ? novaMatricula.trim() : "");
         updateFunc.put("setorId", novoSetorId != null ? novoSetorId.trim() : "");
         updateFunc.put("perfil", novoPerfil.trim());
 

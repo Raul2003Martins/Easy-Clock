@@ -1900,6 +1900,19 @@ async function main() {
         await assertFails(promise);
       });
 
+  await test("86. Tentativa de alteração da matrícula do funcionário pelo RH - NEGADO",
+      async () => {
+        const rhACtx = testEnv.authenticatedContext(rhAUid);
+        const dbRhA = rhACtx.firestore();
+
+        const promise = dbRhA.collection("funcionario").doc(funcAUid).update({
+          nome: "João Alterado",
+          matricula: "MAT-HACKED-999",
+        });
+
+        await assertFails(promise);
+      });
+
   console.log("\n=================================================");
   console.log(`  RESULTADO: ${passed} PASSARAM, ${failed} FALHARAM.`);
   console.log("=================================================");
